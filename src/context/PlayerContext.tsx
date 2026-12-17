@@ -10,7 +10,17 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { Station } from "@/src/lib/radio-api";
+import type Hls from "hls.js";
+import {
+  getStationDisplayName,
+  getStationPlace,
+  isStationLike,
+  toStation,
+  type Station,
+} from "@/src/lib/station";
+import { getStreamCandidates, isHlsStream, isInsecureOnly } from "@/src/lib/stream";
+import { STATION_DEFAULT_ARTWORK } from "@/src/components/StationArtwork";
+import { reportStationPlay } from "@/src/lib/radio-browser-hosts";
 
 interface PlayerContextValue {
   currentStation: Station | null;
@@ -20,9 +30,17 @@ interface PlayerContextValue {
   recentStations: Station[];
   favoriteStations: Station[];
   errorMessage: string | null;
-  playStation: (station: Station) => void;
+  /** Number of stations next/previous move through. */
+  queueLength: number;
+  /** When the sleep timer stops playback (ms timestamp), or null. */
+  sleepEndsAt: number | null;
+  /** Plays `station`. `queue` is the list next/previous move through. */
+  playStation: (station: Station, queue?: Station[]) => void;
   togglePlay: () => void;
+  playNext: () => void;
+  playPrevious: () => void;
   setVolume: (value: number) => void;
+  setSleepTimer: (minutes: number | null) => void;
   toggleFavorite: (station: Station) => void;
   isFavorite: (stationId: string) => boolean;
 }
@@ -32,19 +50,20 @@ const PlayerContext = createContext<PlayerContextValue | undefined>(undefined);
 const RECENT_KEY = "isai-flow-recent";
 const FAVORITES_KEY = "isai-flow-favorites";
 const VOLUME_KEY = "isai-flow-volume";
+const RECENT_LIMIT = 10;
+const FAVORITES_LIMIT = 100;
+const DEFAULT_VOLUME = 0.8;
+/** A stream that has not started by then is treated as failed. */
+const CONNECT_TIMEOUT_MS = 20_000;
 
 const storageListeners = new Set<() => void>();
 
 function subscribeStorage(onStoreChange: () => void) {
   storageListeners.add(onStoreChange);
-  if (typeof window !== "undefined") {
-    window.addEventListener("storage", onStoreChange);
-  }
+  window.addEventListener("storage", onStoreChange);
   return () => {
     storageListeners.delete(onStoreChange);
-    if (typeof window !== "undefined") {
-      window.removeEventListener("storage", onStoreChange);
-    }
+    window.removeEventListener("storage", onStoreChange);
   };
 }
 
@@ -52,38 +71,46 @@ function emitStorage() {
   storageListeners.forEach((listener) => listener());
 }
 
-function readStations(key: string, limit: number): Station[] {
-  if (typeof window === "undefined") return [];
+function readRaw(key: string): string {
   try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as Station[];
-    return Array.isArray(parsed) ? parsed.slice(0, limit) : [];
+    return window.localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function parseStations(raw: string, limit: number): Station[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    // Older versions saved full Radio Browser records; trim them on read.
+    return parsed.filter(isStationLike).map(toStation).slice(0, limit);
   } catch {
     return [];
   }
 }
 
+/** Recently played stations as saved on this device. */
+export function readRecentStations(): Station[] {
+  if (typeof window === "undefined") return [];
+  return parseStations(readRaw(RECENT_KEY), RECENT_LIMIT);
+}
+
 function writeStations(key: string, stations: Station[]) {
   try {
-    window.localStorage.setItem(key, JSON.stringify(stations));
+    window.localStorage.setItem(key, JSON.stringify(stations.map(toStation)));
     emitStorage();
   } catch {
     // ignore quota / private mode
   }
 }
 
-function readVolume(): number {
-  if (typeof window === "undefined") return 0.8;
-  try {
-    const raw = window.localStorage.getItem(VOLUME_KEY);
-    if (raw == null) return 0.8;
-    const parsed = Number(raw);
-    if (Number.isNaN(parsed)) return 0.8;
-    return Math.min(1, Math.max(0, parsed));
-  } catch {
-    return 0.8;
-  }
+function parseVolume(raw: string): number {
+  if (!raw) return DEFAULT_VOLUME;
+  const parsed = Number(raw);
+  if (Number.isNaN(parsed)) return DEFAULT_VOLUME;
+  return Math.min(1, Math.max(0, parsed));
 }
 
 function writeVolume(value: number) {
@@ -95,108 +122,301 @@ function writeVolume(value: number) {
   }
 }
 
+function getArtworkUrl(station: Station): string {
+  const favicon = station.favicon;
+  if (favicon.startsWith("https://")) return favicon;
+  return new URL(STATION_DEFAULT_ARTWORK, window.location.origin).toString();
+}
+
 interface PlayerProviderProps {
   children: React.ReactNode;
 }
 
 export function PlayerProvider({ children }: PlayerProviderProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  /** Bumped on every load or pause, so stale async work can bail out. */
+  const sessionRef = useRef(0);
+  const failedSessionRef = useRef(-1);
+  const attemptRef = useRef(0);
+  const ignorePauseRef = useRef(false);
   const isPlayingRef = useRef(false);
-  const playPromiseRef = useRef<Promise<void> | null>(null);
+  const currentStationRef = useRef<Station | null>(null);
+  const queueRef = useRef<Station[]>([]);
+  const reportedRef = useRef(new Set<string>());
+  const connectTimerRef = useRef<number | null>(null);
+
   const [currentStation, setCurrentStation] = useState<Station | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPlaying, setIsPlayingState] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [queueLength, setQueueLength] = useState(0);
+  const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
 
-  const recentJson = useSyncExternalStore(
+  const setIsPlaying = useCallback((value: boolean) => {
+    isPlayingRef.current = value;
+    setIsPlayingState(value);
+  }, []);
+
+  const recentRaw = useSyncExternalStore(
     subscribeStorage,
-    () => JSON.stringify(readStations(RECENT_KEY, 10)),
-    () => "[]",
+    () => readRaw(RECENT_KEY),
+    () => "",
   );
-  const favoritesJson = useSyncExternalStore(
+  const favoritesRaw = useSyncExternalStore(
     subscribeStorage,
-    () => JSON.stringify(readStations(FAVORITES_KEY, 40)),
-    () => "[]",
+    () => readRaw(FAVORITES_KEY),
+    () => "",
   );
-  const volumeJson = useSyncExternalStore(
+  const volumeRaw = useSyncExternalStore(
     subscribeStorage,
-    () => String(readVolume()),
-    () => "0.8",
+    () => readRaw(VOLUME_KEY),
+    () => "",
   );
 
   const recentStations = useMemo(
-    () => JSON.parse(recentJson) as Station[],
-    [recentJson],
+    () => parseStations(recentRaw, RECENT_LIMIT),
+    [recentRaw],
   );
   const favoriteStations = useMemo(
-    () => JSON.parse(favoritesJson) as Station[],
-    [favoritesJson],
+    () => parseStations(favoritesRaw, FAVORITES_LIMIT),
+    [favoritesRaw],
   );
-  const volume = Number(volumeJson);
+  const volume = parseVolume(volumeRaw);
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
-    audio.volume = volume;
+    if (audio) audio.volume = volume;
   }, [volume]);
 
   useEffect(() => {
-    isPlayingRef.current = isPlaying;
-  }, [isPlaying]);
-
-  const currentStationRef = useRef<Station | null>(null);
-  useEffect(() => {
-    currentStationRef.current = currentStation;
-  }, [currentStation]);
-
-  useEffect(() => {
     if (!errorMessage) return;
-    const timeoutId = window.setTimeout(() => {
-      setErrorMessage(null);
-    }, 4000);
+    const timeoutId = window.setTimeout(() => setErrorMessage(null), 6000);
     return () => window.clearTimeout(timeoutId);
   }, [errorMessage]);
 
-  const playStation = useCallback((station: Station) => {
-    if (playPromiseRef.current) {
-      playPromiseRef.current = null;
+  const destroyHls = useCallback(() => {
+    hlsRef.current?.destroy();
+    hlsRef.current = null;
+  }, []);
+
+  const clearConnectTimer = useCallback(() => {
+    if (connectTimerRef.current !== null) {
+      window.clearTimeout(connectTimerRef.current);
+      connectTimerRef.current = null;
     }
+  }, []);
 
-    setCurrentStation(station);
-    setIsPlaying(true);
-    setIsBuffering(true);
-    setErrorMessage(null);
+  // `loadStream` and `handleStreamFailure` call each other; the ref breaks
+  // the cycle.
+  const loadStreamRef = useRef<(station: Station, attempt: number) => void>(
+    () => {},
+  );
 
-    const withoutExisting = recentStations.filter(
-      (s) => s.stationuuid !== station.stationuuid,
-    );
-    writeStations(RECENT_KEY, [station, ...withoutExisting].slice(0, 10));
-  }, [recentStations]);
+  const handleStreamFailure = useCallback((session: number) => {
+    if (session !== sessionRef.current) return;
+    if (failedSessionRef.current === session) return;
+    failedSessionRef.current = session;
+    const station = currentStationRef.current;
+    if (!station) return;
+    loadStreamRef.current(station, attemptRef.current + 1);
+  }, []);
+
+  const loadStream = useCallback(
+    async (station: Station, attempt: number) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+
+      const session = ++sessionRef.current;
+      attemptRef.current = attempt;
+      destroyHls();
+      clearConnectTimer();
+
+      const src = getStreamCandidates(
+        station,
+        window.location.protocol === "https:",
+      )[attempt];
+      if (!src) {
+        // Every stream URL failed.
+        attemptRef.current = 0;
+        ignorePauseRef.current = false;
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+        setIsPlaying(false);
+        setIsBuffering(false);
+        setErrorMessage(
+          isInsecureOnly(station)
+            ? "This station only streams over an insecure link that browsers block. Try another station."
+            : "This station isn’t responding right now. Try another station.",
+        );
+        return;
+      }
+
+      ignorePauseRef.current = true;
+      setIsBuffering(true);
+      // Some servers accept the connection but never send audio.
+      connectTimerRef.current = window.setTimeout(
+        () => handleStreamFailure(session),
+        CONNECT_TIMEOUT_MS,
+      );
+
+      try {
+        if (
+          isHlsStream(src, station) &&
+          !audio.canPlayType("application/vnd.apple.mpegurl")
+        ) {
+          const { default: HlsPlayer } = await import("hls.js");
+          if (session !== sessionRef.current) return;
+          if (!HlsPlayer.isSupported()) {
+            handleStreamFailure(session);
+            return;
+          }
+          const hls = new HlsPlayer();
+          hlsRef.current = hls;
+          hls.on(HlsPlayer.Events.ERROR, (_event, data) => {
+            if (data.fatal) handleStreamFailure(session);
+          });
+          const parsed = new Promise<void>((resolve) => {
+            hls.once(HlsPlayer.Events.MANIFEST_PARSED, () => resolve());
+          });
+          hls.loadSource(src);
+          hls.attachMedia(audio);
+          await parsed;
+          if (session !== sessionRef.current) return;
+        } else {
+          audio.src = src;
+        }
+        await audio.play();
+      } catch (error) {
+        if (session !== sessionRef.current) return;
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (error instanceof DOMException && error.name === "NotAllowedError") {
+          // The browser wants a tap first (autoplay policy).
+          ignorePauseRef.current = false;
+          setIsPlaying(false);
+          setIsBuffering(false);
+          return;
+        }
+        handleStreamFailure(session);
+      }
+    },
+    [clearConnectTimer, destroyHls, handleStreamFailure, setIsPlaying],
+  );
+
+  useEffect(() => {
+    loadStreamRef.current = (station, attempt) => {
+      void loadStream(station, attempt);
+    };
+  }, [loadStream]);
+
+  const stopPlayback = useCallback(() => {
+    sessionRef.current += 1;
+    clearConnectTimer();
+    ignorePauseRef.current = false;
+    audioRef.current?.pause();
+    setIsPlaying(false);
+    setIsBuffering(false);
+  }, [clearConnectTimer, setIsPlaying]);
+
+  const playStation = useCallback(
+    (station: Station, queue?: Station[]) => {
+      if (queue && queue.length > 0) {
+        queueRef.current = queue;
+      } else if (
+        !queueRef.current.some((item) => item.stationuuid === station.stationuuid)
+      ) {
+        queueRef.current = [station];
+      }
+      setQueueLength(queueRef.current.length);
+
+      if (
+        currentStationRef.current?.stationuuid === station.stationuuid &&
+        isPlayingRef.current
+      ) {
+        return;
+      }
+
+      currentStationRef.current = station;
+      setCurrentStation(station);
+      setIsPlaying(true);
+      setErrorMessage(null);
+
+      const recent = readRecentStations().filter(
+        (item) => item.stationuuid !== station.stationuuid,
+      );
+      writeStations(RECENT_KEY, [station, ...recent].slice(0, RECENT_LIMIT));
+
+      // Called synchronously so play() runs inside the user's tap.
+      void loadStream(station, 0);
+    },
+    [loadStream, setIsPlaying],
+  );
 
   const togglePlay = useCallback(() => {
-    setIsPlaying((prev) => !prev);
-  }, []);
+    const station = currentStationRef.current;
+    if (!station) return;
+
+    if (isPlayingRef.current) {
+      stopPlayback();
+      return;
+    }
+
+    setIsPlaying(true);
+    setErrorMessage(null);
+    // Reload so a live stream resumes at "now", not where it was paused.
+    void loadStream(station, attemptRef.current);
+  }, [loadStream, setIsPlaying, stopPlayback]);
+
+  const step = useCallback(
+    (direction: 1 | -1) => {
+      const queue = queueRef.current;
+      if (queue.length < 2) return;
+      const index = queue.findIndex(
+        (item) => item.stationuuid === currentStationRef.current?.stationuuid,
+      );
+      const nextIndex = (index + direction + queue.length) % queue.length;
+      playStation(queue[nextIndex]);
+    },
+    [playStation],
+  );
+
+  const playNext = useCallback(() => step(1), [step]);
+  const playPrevious = useCallback(() => step(-1), [step]);
 
   const setVolume = useCallback((value: number) => {
     writeVolume(Math.min(1, Math.max(0, value)));
   }, []);
+
+  const setSleepTimer = useCallback((minutes: number | null) => {
+    setSleepEndsAt(minutes ? Date.now() + minutes * 60_000 : null);
+  }, []);
+
+  useEffect(() => {
+    if (!sleepEndsAt) return;
+    const timeoutId = window.setTimeout(
+      () => {
+        stopPlayback();
+        setSleepEndsAt(null);
+      },
+      Math.max(0, sleepEndsAt - Date.now()),
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [sleepEndsAt, stopPlayback]);
 
   const toggleFavorite = useCallback(
     (station: Station) => {
       const exists = favoriteStations.some(
         (s) => s.stationuuid === station.stationuuid,
       );
-      if (exists) {
-        writeStations(
-          FAVORITES_KEY,
-          favoriteStations.filter((s) => s.stationuuid !== station.stationuuid),
-        );
-      } else {
-        writeStations(
-          FAVORITES_KEY,
-          [station, ...favoriteStations].slice(0, 40),
-        );
-      }
+      writeStations(
+        FAVORITES_KEY,
+        exists
+          ? favoriteStations.filter((s) => s.stationuuid !== station.stationuuid)
+          : [station, ...favoriteStations].slice(0, FAVORITES_LIMIT),
+      );
     },
     [favoriteStations],
   );
@@ -209,15 +429,18 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
       if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement ||
-        (event.target instanceof HTMLElement && event.target.isContentEditable)
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target instanceof HTMLButtonElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
       ) {
         return;
       }
 
-      if (event.code === "Space" && currentStation) {
+      if (event.code === "Space" && currentStationRef.current) {
         event.preventDefault();
         togglePlay();
       }
@@ -225,52 +448,100 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentStation, togglePlay]);
+  }, [togglePlay]);
+
+  // Lock screen, notification and headphone-button controls.
+  const actionsRef = useRef({ togglePlay, stopPlayback, playNext, playPrevious });
+  useEffect(() => {
+    actionsRef.current = { togglePlay, stopPlayback, playNext, playPrevious };
+  }, [togglePlay, stopPlayback, playNext, playPrevious]);
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    if (currentStation) {
-      const src = currentStation.url_resolved || currentStation.url;
-      if (audio.src !== src) {
-        audio.src = src;
+    if (!("mediaSession" in navigator)) return;
+    const session = navigator.mediaSession;
+    const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
+      ["play", () => !isPlayingRef.current && actionsRef.current.togglePlay()],
+      ["pause", () => isPlayingRef.current && actionsRef.current.stopPlayback()],
+      ["stop", () => actionsRef.current.stopPlayback()],
+      ["nexttrack", () => actionsRef.current.playNext()],
+      ["previoustrack", () => actionsRef.current.playPrevious()],
+    ];
+    for (const [action, handler] of handlers) {
+      try {
+        session.setActionHandler(action, handler);
+      } catch {
+        // Action not supported by this browser.
       }
     }
-
-    const playIfPossible = async () => {
-      if (!audio) return;
-
-      const station = currentStationRef.current;
-      const shouldPlay = isPlayingRef.current;
-
-      if (station && shouldPlay) {
+    return () => {
+      for (const [action] of handlers) {
         try {
-          await audio.play();
-          setIsBuffering(false);
-        } catch (error) {
-          if (error instanceof DOMException && error.name === "AbortError") {
-            return;
-          }
-          console.error("Failed to play audio", error);
-          setIsPlaying(false);
-          setIsBuffering(false);
-          setErrorMessage("Unable to start playback. Try another station.");
+          session.setActionHandler(action, null);
+        } catch {
+          // ignore
         }
-      } else {
-        audio.pause();
-        setIsBuffering(false);
       }
     };
+  }, []);
 
-    void playIfPossible();
+  useEffect(() => {
+    if (!("mediaSession" in navigator) || !currentStation) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: getStationDisplayName(currentStation.name),
+        artist: `Live · ${getStationPlace(currentStation)}`,
+        album: "Isai Flow – Tamil Radio",
+        artwork: [{ src: getArtworkUrl(currentStation), sizes: "512x512" }],
+      });
+    } catch {
+      // MediaMetadata unsupported
+    }
+  }, [currentStation]);
+
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    navigator.mediaSession.playbackState = currentStation
+      ? isPlaying
+        ? "playing"
+        : "paused"
+      : "none";
   }, [currentStation, isPlaying]);
 
-  const handleAudioError = useCallback(() => {
+  const handlePlaying = useCallback(() => {
+    clearConnectTimer();
+    ignorePauseRef.current = false;
+    setIsBuffering(false);
+    setIsPlaying(true);
+
+    // Count the play with Radio Browser once per station per visit.
+    const station = currentStationRef.current;
+    if (station && !reportedRef.current.has(station.stationuuid)) {
+      reportedRef.current.add(station.stationuuid);
+      void reportStationPlay(station.stationuuid);
+    }
+  }, [clearConnectTimer, setIsPlaying]);
+
+  const handlePause = useCallback(() => {
+    // Switching streams fires "pause"; only a real pause (for example from
+    // the lock screen or a phone call) should update the UI.
+    if (ignorePauseRef.current) return;
     setIsPlaying(false);
     setIsBuffering(false);
-    setErrorMessage("Stream failed. This station may be offline.");
-  }, []);
+  }, [setIsPlaying]);
+
+  const handleAudioError = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || (!audio.getAttribute("src") && !hlsRef.current)) return;
+    handleStreamFailure(sessionRef.current);
+  }, [handleStreamFailure]);
+
+  useEffect(
+    () => () => {
+      destroyHls();
+      clearConnectTimer();
+    },
+    [destroyHls, clearConnectTimer],
+  );
 
   const value: PlayerContextValue = useMemo(
     () => ({
@@ -281,9 +552,14 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       recentStations,
       favoriteStations,
       errorMessage,
+      queueLength,
+      sleepEndsAt,
       playStation,
       togglePlay,
+      playNext,
+      playPrevious,
       setVolume,
+      setSleepTimer,
       toggleFavorite,
       isFavorite,
     }),
@@ -295,9 +571,14 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       recentStations,
       favoriteStations,
       errorMessage,
+      queueLength,
+      sleepEndsAt,
       playStation,
       togglePlay,
+      playNext,
+      playPrevious,
       setVolume,
+      setSleepTimer,
       toggleFavorite,
       isFavorite,
     ],
@@ -309,15 +590,16 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       <audio
         ref={audioRef}
         className="hidden"
+        preload="none"
         onError={handleAudioError}
         onWaiting={() => setIsBuffering(true)}
-        onPlaying={() => setIsBuffering(false)}
-        autoPlay
+        onPlaying={handlePlaying}
+        onPause={handlePause}
       />
       {errorMessage ? (
         <div
           role="alert"
-          className="pointer-events-none fixed right-4 top-4 z-[60] max-w-sm rounded-xl border border-[var(--danger)]/40 bg-[#1a1210]/95 px-4 py-3 text-sm text-[#f5d0c8] shadow-lg backdrop-blur-md"
+          className="pointer-events-none fixed inset-x-4 bottom-28 z-[60] mx-auto max-w-sm rounded-xl border border-[var(--danger)]/40 bg-[#1a1210]/95 px-4 py-3 text-center text-sm text-[#f5d0c8] shadow-lg backdrop-blur-md sm:bottom-32"
         >
           {errorMessage}
         </div>

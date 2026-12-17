@@ -1,29 +1,30 @@
 import type { MetadataRoute } from "next";
-import { SITE_NAME, SITE_URL } from "@/src/lib/site";
+import { SITE_NAME } from "@/src/lib/site";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: `${SITE_NAME} – Tamil Internet Radio`,
     short_name: SITE_NAME,
     description:
-      "Listen to live Tamil FM stations, Carnatic music, and film hits online.",
+      "Listen to live Tamil FM stations, film hits, devotional and Carnatic music online.",
     start_url: "/",
+    scope: "/",
     display: "standalone",
-    background_color: "#121a17",
-    theme_color: "#3ecfb4",
+    background_color: "#0b1210",
+    theme_color: "#0b1210",
+    categories: ["music", "entertainment"],
     icons: [
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
       {
-        src: "/favicon.svg",
-        sizes: "any",
-        type: "image/svg+xml",
+        src: "/icons/icon-maskable-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
-      {
-        src: "/favicon.ico",
-        sizes: "48x48",
-        type: "image/x-icon",
-      },
+      { src: "/favicon.svg", sizes: "any", type: "image/svg+xml" },
     ],
-    lang: "ta",
-    scope: SITE_URL,
+    lang: "en",
   };
 }

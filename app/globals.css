@@ -19,9 +19,10 @@
     --font-body: "Noto Sans Tamil", "Outfit", system-ui, sans-serif;
   }
 
+  /* overflow-x: clip (not hidden) keeps the window as the scroll container,
+     so window.scrollY, scroll restore and mobile browser chrome work. */
   html {
-    height: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
     scroll-behavior: smooth;
     scroll-padding-bottom: 6rem;
   }
@@ -42,8 +43,7 @@
   }
 
   body {
-    height: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
     background:
       radial-gradient(1200px 600px at 10% -10%, rgba(47, 158, 138, 0.16), transparent 55%),
       radial-gradient(900px 500px at 90% 20%, rgba(212, 165, 116, 0.12), transparent 50%),
@@ -101,11 +101,6 @@
 
   .station-tile * {
     cursor: pointer !important;
-  }
-
-  .station-tile-virtualized {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 180px;
   }
 
   .section-heading {

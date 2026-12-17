@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Outfit, Noto_Sans_Tamil } from "next/font/google";
 import "./globals.css";
 import { PlayerProvider } from "@/src/context/PlayerContext";
@@ -34,7 +34,16 @@ export const metadata: Metadata = {
     canonical: SITE_URL,
   },
   icons: {
-    icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%23121a17' width='100' height='100' rx='20'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='%233ecfb4'>இ</text></svg>",
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: SITE_NAME,
+    statusBarStyle: "black-translucent",
   },
   openGraph: {
     title: `${SITE_NAME} – Listen to Tamil Radio Online | Best Live Tamil FM Stations`,
@@ -42,7 +51,7 @@ export const metadata: Metadata = {
       "Experience the best Tamil radio online with Isai Flow. Listen to high-quality live Tamil FM stations in one premium player.",
     type: "website",
     url: SITE_URL,
-    locale: "ta_IN",
+    locale: "en_IN",
     siteName: SITE_NAME,
     images: [
       {
@@ -73,6 +82,12 @@ export const metadata: Metadata = {
     : {}),
 };
 
+export const viewport: Viewport = {
+  themeColor: "#0b1210",
+  colorScheme: "dark",
+  viewportFit: "cover",
+};
+
 interface RootLayoutProps {
   children: React.ReactNode;
 }
@@ -81,10 +96,8 @@ export default function RootLayout({ children }: RootLayoutProps) {
   const jsonLd = buildWebsiteJsonLd();
 
   return (
-    <html lang="ta" className="h-full">
+    <html lang="en">
       <head>
-        <link rel="preconnect" href="https://de1.api.radio-browser.info" />
-        <link rel="dns-prefetch" href="https://de1.api.radio-browser.info" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -105,7 +118,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
         <PlayerProvider>
           <div className="flex min-h-screen pb-20 sm:pb-24">
             <Sidebar />
-            <main className="relative flex-1">
+            <main className="relative min-w-0 flex-1">
               <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-mesh opacity-60" />
               <div className="flex w-full flex-col gap-6 px-4 pb-8 pt-5 sm:px-6 sm:pb-10 sm:pt-7">
                 <div className="flex items-center justify-between md:hidden">

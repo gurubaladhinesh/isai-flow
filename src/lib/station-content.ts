@@ -1,12 +1,12 @@
-import type { Station } from "@/src/lib/radio-api";
+import {
+  getStationDisplayName,
+  parseStationTags as parseTags,
+  type Station,
+} from "@/src/lib/station";
 import { SITE_NAME } from "@/src/lib/site";
 
-function parseTags(station: Station): string[] {
-  if (!station.tags) return [];
-  return station.tags
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter(Boolean);
+function nameOf(station: Station): string {
+  return getStationDisplayName(station.name);
 }
 
 function getLocationLabel(station: Station): string {
@@ -24,7 +24,7 @@ export function buildStationIntro(station: Station): string {
       ? ` featuring ${tags.slice(0, 3).join(", ")}`
       : " with Tamil music and talk";
 
-  return `${station.name} is a live Tamil radio station broadcasting from ${location}${tagPhrase}. Stream it free on ${SITE_NAME} — no app download, no sign-up, just press play.`;
+  return `${nameOf(station)} is a live Tamil radio station broadcasting from ${location}${tagPhrase}. Stream it free on ${SITE_NAME} — no app download, no sign-up, just press play.`;
 }
 
 export function buildStationListeningGuide(station: Station): string {
@@ -34,7 +34,7 @@ export function buildStationListeningGuide(station: Station): string {
       ? `${station.bitrate} kbps audio quality`
       : "adaptive streaming quality";
 
-  return `Whether you are in ${location} or listening from abroad, ${station.name} brings Tamil radio straight to your browser. ${SITE_NAME} delivers ${quality} with a persistent player that keeps playing as you browse other stations. Save ${station.name} to your favorites for one-tap access anytime.`;
+  return `Whether you are in ${location} or listening from abroad, ${nameOf(station)} brings Tamil radio straight to your browser. ${SITE_NAME} delivers ${quality} with a persistent player that keeps playing as you browse other stations. Save ${nameOf(station)} to your favorites for one-tap access anytime.`;
 }
 
 export function buildStationDiasporaNote(station: Station): string {
@@ -46,7 +46,7 @@ export function buildStationDiasporaNote(station: Station): string {
         ? "Tamil film music fans"
         : "Tamil speakers";
 
-  return `${genreHint} across the US, UK, Canada, Singapore, Malaysia, and the Gulf rely on ${SITE_NAME} to stay connected to Tamil culture. Bookmark this page and share it with family on WhatsApp so they can listen to ${station.name} too.`;
+  return `${genreHint} across the US, UK, Canada, Singapore, Malaysia, and the Gulf rely on ${SITE_NAME} to stay connected to Tamil culture. Bookmark this page and share it with family on WhatsApp so they can listen to ${nameOf(station)} too.`;
 }
 
 export function buildStationFaqs(station: Station) {
@@ -54,26 +54,26 @@ export function buildStationFaqs(station: Station) {
 
   return [
     {
-      question: `Is ${station.name} free to listen?`,
-      answer: `Yes. ${SITE_NAME} provides free, unlimited access to ${station.name} and every Tamil radio station in our catalogue.`,
+      question: `Is ${nameOf(station)} free to listen?`,
+      answer: `Yes. ${SITE_NAME} provides free, unlimited access to ${nameOf(station)} and every Tamil radio station in our catalogue.`,
     },
     {
-      question: `Can I listen to ${station.name} on my phone?`,
+      question: `Can I listen to ${nameOf(station)} on my phone?`,
       answer: `Yes. Open this page on any mobile browser — Android or iPhone — and tap Play. No app store download required.`,
     },
     {
-      question: `What audio quality does ${station.name} offer?`,
+      question: `What audio quality does ${nameOf(station)} offer?`,
       answer:
         station.bitrate > 0
-          ? `${station.name} streams at ${station.bitrate} kbps for clear Tamil audio on Wi-Fi and mobile data.`
-          : `${station.name} uses adaptive bitrate streaming that adjusts to your internet connection.`,
+          ? `${nameOf(station)} streams at ${station.bitrate} kbps for clear Tamil audio on Wi-Fi and mobile data.`
+          : `${nameOf(station)} uses adaptive bitrate streaming that adjusts to your internet connection.`,
     },
     {
-      question: `Where is ${station.name} based?`,
-      answer: `${station.name} broadcasts from ${location}. You can listen from anywhere in the world on ${SITE_NAME}.`,
+      question: `Where is ${nameOf(station)} based?`,
+      answer: `${nameOf(station)} broadcasts from ${location}. You can listen from anywhere in the world on ${SITE_NAME}.`,
     },
     {
-      question: `How do I share ${station.name} with friends?`,
+      question: `How do I share ${nameOf(station)} with friends?`,
       answer: `Use the WhatsApp or Copy link buttons above to share this page. Friends can start listening instantly without creating an account.`,
     },
   ];

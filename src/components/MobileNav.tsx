@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Clock, Heart, Menu, X } from "lucide-react";
+import { BookOpen, Clock, Heart, Library, Menu, X } from "lucide-react";
+import Link from "next/link";
 import { usePlayer } from "@/src/context/PlayerContext";
+import { getStationDisplayName } from "@/src/lib/station";
 
 export function MobileNav() {
   const [open, setOpen] = useState(false);
@@ -32,7 +34,7 @@ export function MobileNav() {
         type="button"
         onClick={() => setOpen(true)}
         className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-white/5 text-[var(--text)] transition hover:bg-white/10"
-        aria-label="Open library"
+        aria-label="Open menu"
       >
         <Menu className="h-5 w-5" />
       </button>
@@ -58,6 +60,25 @@ export function MobileNav() {
               </button>
             </div>
 
+            <nav className="mb-6 space-y-1">
+              <Link
+                href="/#all-stations"
+                onClick={() => setOpen(false)}
+                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-white/5"
+              >
+                <Library className="h-4 w-4 text-[var(--accent-bright)]" />
+                All stations
+              </Link>
+              <Link
+                href="/blog"
+                onClick={() => setOpen(false)}
+                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-white/5"
+              >
+                <BookOpen className="h-4 w-4 text-[var(--accent-bright)]" />
+                Guides
+              </Link>
+            </nav>
+
             <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
               <Heart className="h-3.5 w-3.5" />
               Favorites
@@ -72,7 +93,7 @@ export function MobileNav() {
                     type="button"
                     className="flex min-h-10 w-full items-center rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-white/5"
                     onClick={() => {
-                      playStation(station);
+                      playStation(station, favoriteStations);
                       setOpen(false);
                     }}
                   >
@@ -80,7 +101,7 @@ export function MobileNav() {
                       {currentStation?.stationuuid === station.stationuuid
                         ? "▶ "
                         : ""}
-                      {station.name}
+                      {getStationDisplayName(station.name)}
                     </span>
                   </button>
                 ))
@@ -103,11 +124,13 @@ export function MobileNav() {
                     type="button"
                     className="flex min-h-10 w-full items-center rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-white/5"
                     onClick={() => {
-                      playStation(station);
+                      playStation(station, recentStations);
                       setOpen(false);
                     }}
                   >
-                    <span className="line-clamp-1">{station.name}</span>
+                    <span className="line-clamp-1">
+                      {getStationDisplayName(station.name)}
+                    </span>
                   </button>
                 ))
               )}
