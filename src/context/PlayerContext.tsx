@@ -57,6 +57,8 @@ const FAVORITES_LIMIT = 100;
 const DEFAULT_VOLUME = 0.8;
 /** A stream that has not started by then is treated as failed. */
 const CONNECT_TIMEOUT_MS = 20_000;
+// "Surprise me" gives up sooner: the listener didn't choose that station.
+const RANDOM_CONNECT_TIMEOUT_MS = 8_000;
 // A stream that refuses a connection often accepts the next one, so each
 // link is tried a second time after this pause (unless one timed out).
 const RETRY_DELAY_MS = 1_500;
@@ -310,7 +312,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       // Some servers accept the connection but never send audio.
       connectTimerRef.current = window.setTimeout(
         () => handleStreamFailure(session, "timeout"),
-        CONNECT_TIMEOUT_MS,
+        randomRef.current ? RANDOM_CONNECT_TIMEOUT_MS : CONNECT_TIMEOUT_MS,
       );
 
       try {
