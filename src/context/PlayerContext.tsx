@@ -55,6 +55,9 @@ const FAVORITES_LIMIT = 100;
 const DEFAULT_VOLUME = 0.8;
 /** A stream that has not started by then is treated as failed. */
 const CONNECT_TIMEOUT_MS = 20_000;
+// A stream that refuses a connection often accepts the next one, so each
+// link is tried a second time after this pause (unless one timed out).
+const RETRY_DELAY_MS = 1_500;
 
 const storageListeners = new Set<() => void>();
 
@@ -138,6 +141,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   /** Bumped on every load or pause, so stale async work can bail out. */
   const sessionRef = useRef(0);
   const failedSessionRef = useRef(-1);
+  const timedOutRef = useRef(false);
   const attemptRef = useRef(0);
   const ignorePauseRef = useRef(false);
   const isPlayingRef = useRef(false);
@@ -213,14 +217,35 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     () => {},
   );
 
-  const handleStreamFailure = useCallback((session: number) => {
-    if (session !== sessionRef.current) return;
-    if (failedSessionRef.current === session) return;
-    failedSessionRef.current = session;
-    const station = currentStationRef.current;
-    if (!station) return;
-    loadStreamRef.current(station, attemptRef.current + 1);
-  }, []);
+  const handleStreamFailure = useCallback(
+    (session: number, timedOut = false) => {
+      if (session !== sessionRef.current) return;
+      if (failedSessionRef.current === session) return;
+      failedSessionRef.current = session;
+      const station = currentStationRef.current;
+      if (!station) return;
+      if (timedOut) timedOutRef.current = true;
+
+      const next = attemptRef.current + 1;
+      const linkCount = getStreamCandidates(
+        station,
+        window.location.protocol === "https:",
+      ).length;
+      if (next === linkCount && !timedOutRef.current) {
+        // Every link failed fast: wait a moment, then try them once more.
+        clearConnectTimer();
+        connectTimerRef.current = window.setTimeout(() => {
+          connectTimerRef.current = null;
+          if (session === sessionRef.current) {
+            loadStreamRef.current(station, next);
+          }
+        }, RETRY_DELAY_MS);
+        return;
+      }
+      loadStreamRef.current(station, next);
+    },
+    [clearConnectTimer],
+  );
 
   const loadStream = useCallback(
     async (station: Station, attempt: number) => {
@@ -232,10 +257,16 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       destroyHls();
       clearConnectTimer();
 
-      const src = getStreamCandidates(
+      if (attempt === 0) timedOutRef.current = false;
+      const candidates = getStreamCandidates(
         station,
         window.location.protocol === "https:",
-      )[attempt];
+      );
+      const maxAttempts = candidates.length * (timedOutRef.current ? 1 : 2);
+      const src =
+        attempt < maxAttempts
+          ? candidates[attempt % candidates.length]
+          : undefined;
       if (!src) {
         // Every stream URL failed.
         attemptRef.current = 0;
@@ -257,7 +288,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setIsBuffering(true);
       // Some servers accept the connection but never send audio.
       connectTimerRef.current = window.setTimeout(
-        () => handleStreamFailure(session),
+        () => handleStreamFailure(session, true),
         CONNECT_TIMEOUT_MS,
       );
 
