@@ -5,7 +5,7 @@ Isai Flow is a premium, minimal Tamil internet radio player. It aggregates handp
 ## Core Features
 - **High-Quality Streams:** Direct access to live Tamil FM channels.
 - **Minimalist Design:** Focus on the music with zero distractions.
-- **Modern Tech:** Built with Next.js 16 and React 19 for speed and responsiveness.
+- **Modern Tech:** Built with Next.js 16 and React 19; the whole catalogue loads with the page, so search is instant.
 - **Global Availability:** Accessible anywhere with an internet connection.
 
 ## Development Context
