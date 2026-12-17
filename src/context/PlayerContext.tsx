@@ -59,6 +59,13 @@ const CONNECT_TIMEOUT_MS = 20_000;
 // link is tried a second time after this pause (unless one timed out).
 const RETRY_DELAY_MS = 1_500;
 
+function prefersNativeHls(audio: HTMLAudioElement) {
+  if (!audio.canPlayType("application/vnd.apple.mpegurl")) return false;
+  const hasMediaSource =
+    "MediaSource" in window || "ManagedMediaSource" in window;
+  return !hasMediaSource || /Apple/.test(navigator.vendor);
+}
+
 const storageListeners = new Set<() => void>();
 
 function subscribeStorage(onStoreChange: () => void) {
@@ -293,10 +300,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       );
 
       try {
-        if (
-          isHlsStream(src, station) &&
-          !audio.canPlayType("application/vnd.apple.mpegurl")
-        ) {
+        // Chrome answers "maybe" to canPlayType for HLS but often can't
+        // parse the stream, so only Apple browsers (and any without Media
+        // Source) use native HLS; everything else gets hls.js.
+        const useHlsJs =
+          isHlsStream(src, station) && !prefersNativeHls(audio);
+        if (useHlsJs) {
           const { default: HlsPlayer } = await import("hls.js");
           if (session !== sessionRef.current) return;
           if (!HlsPlayer.isSupported()) {
