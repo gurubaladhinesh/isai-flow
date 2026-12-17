@@ -225,13 +225,17 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   );
 
   const handleStreamFailure = useCallback(
-    (session: number, timedOut = false) => {
+    (session: number, reason: string) => {
       if (session !== sessionRef.current) return;
       if (failedSessionRef.current === session) return;
       failedSessionRef.current = session;
       const station = currentStationRef.current;
       if (!station) return;
-      if (timedOut) timedOutRef.current = true;
+      // Shown in the browser console to help diagnose stations that fail.
+      console.warn(
+        `[Isai Flow] ${station.name}: attempt ${attemptRef.current + 1} failed (${reason})`,
+      );
+      if (reason === "timeout") timedOutRef.current = true;
 
       const next = attemptRef.current + 1;
       const linkCount = getStreamCandidates(
@@ -295,7 +299,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setIsBuffering(true);
       // Some servers accept the connection but never send audio.
       connectTimerRef.current = window.setTimeout(
-        () => handleStreamFailure(session, true),
+        () => handleStreamFailure(session, "timeout"),
         CONNECT_TIMEOUT_MS,
       );
 
@@ -309,16 +313,37 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           const { default: HlsPlayer } = await import("hls.js");
           if (session !== sessionRef.current) return;
           if (!HlsPlayer.isSupported()) {
-            handleStreamFailure(session);
+            handleStreamFailure(session, "hls.js unsupported");
             return;
           }
           const hls = new HlsPlayer();
           hlsRef.current = hls;
+          // Recover once from a network or media error, as hls.js
+          // recommends, before treating the stream as failed.
+          let recovered = false;
+          let manifestParsed = false;
           hls.on(HlsPlayer.Events.ERROR, (_event, data) => {
-            if (data.fatal) handleStreamFailure(session);
+            if (!data.fatal) return;
+            const canRecover =
+              manifestParsed &&
+              data.type === HlsPlayer.ErrorTypes.NETWORK_ERROR ||
+              data.type === HlsPlayer.ErrorTypes.MEDIA_ERROR;
+            if (canRecover && !recovered) {
+              recovered = true;
+              if (data.type === HlsPlayer.ErrorTypes.NETWORK_ERROR) {
+                hls.startLoad();
+              } else {
+                hls.recoverMediaError();
+              }
+              return;
+            }
+            handleStreamFailure(session, `hls.js ${data.details}`);
           });
           const parsed = new Promise<void>((resolve) => {
-            hls.once(HlsPlayer.Events.MANIFEST_PARSED, () => resolve());
+            hls.once(HlsPlayer.Events.MANIFEST_PARSED, () => {
+              manifestParsed = true;
+              resolve();
+            });
           });
           hls.loadSource(src);
           hls.attachMedia(audio);
@@ -340,7 +365,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           setIsBuffering(false);
           return;
         }
-        handleStreamFailure(session);
+        handleStreamFailure(
+          session,
+          error instanceof Error ? `${error.name}: ${error.message}` : "play failed",
+        );
       }
     },
     [clearConnectTimer, destroyHls, handleStreamFailure, setIsPlaying],
@@ -572,7 +600,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const handleAudioError = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || (!audio.getAttribute("src") && !hlsRef.current)) return;
-    handleStreamFailure(sessionRef.current);
+    handleStreamFailure(
+      sessionRef.current,
+      `media error ${audio.error?.code ?? ""} ${audio.error?.message ?? ""}`.trim(),
+    );
   }, [handleStreamFailure]);
 
   useEffect(
