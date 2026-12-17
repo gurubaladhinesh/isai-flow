@@ -1,6 +1,7 @@
 import { SITE_NAME, SITE_URL } from "@/src/lib/site";
-import type { Station } from "@/src/lib/radio-api";
+import type { Station } from "@/src/lib/station";
 import { getStationUrl } from "@/src/lib/slug";
+import { getStationDisplayName } from "@/src/lib/station";
 
 export function absoluteUrl(path: string): string {
   return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
@@ -28,7 +29,7 @@ export function buildWebsiteJsonLd() {
       addressCountry: "IN",
     },
     sameAs: ["https://github.com/gurubaladhinesh/isai-flow"],
-    inLanguage: "ta",
+    inLanguage: "en",
     genre: ["Tamil Music", "Carnatic Music", "Tamil Film Songs", "FM Radio"],
     potentialAction: {
       "@type": "SearchAction",
@@ -125,7 +126,7 @@ export function buildStationJsonLd(station: Station) {
   return {
     "@context": "https://schema.org",
     "@type": "RadioChannel",
-    name: station.name,
+    name: getStationDisplayName(station.name),
     url: absoluteUrl(path),
     image: getStationOgImage(station),
     broadcastAffiliateOf: {
@@ -133,7 +134,7 @@ export function buildStationJsonLd(station: Station) {
       name: SITE_NAME,
       url: SITE_URL,
     },
-    inLanguage: station.language || "ta",
+    inLanguage: "ta",
     genre: tags,
     ...(station.country
       ? {

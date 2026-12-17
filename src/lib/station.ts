@@ -1,0 +1,109 @@
+/**
+ * The station fields Isai Flow uses. Radio Browser returns ~40 fields per
+ * station; we keep only these so page payloads and localStorage stay small.
+ * This module is safe to import from client components.
+ */
+export interface Station {
+  stationuuid: string;
+  name: string;
+  favicon: string;
+  url: string;
+  url_resolved: string;
+  homepage: string;
+  country: string;
+  state: string;
+  language: string;
+  tags: string;
+  codec: string;
+  bitrate: number;
+  hls: number;
+  clickcount: number;
+}
+
+export type RawStation = Partial<Record<keyof Station, unknown>>;
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function asNumber(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** Keeps only the fields we use. Also accepts older, full records. */
+export function toStation(raw: RawStation): Station {
+  return {
+    stationuuid: asString(raw.stationuuid),
+    name: asString(raw.name).trim(),
+    favicon: asString(raw.favicon).trim(),
+    url: asString(raw.url).trim(),
+    url_resolved: asString(raw.url_resolved).trim(),
+    homepage: asString(raw.homepage).trim(),
+    country: asString(raw.country).trim(),
+    state: asString(raw.state).trim(),
+    language: asString(raw.language).trim(),
+    tags: asString(raw.tags).trim(),
+    codec: asString(raw.codec).trim(),
+    bitrate: asNumber(raw.bitrate),
+    hls: asNumber(raw.hls),
+    clickcount: asNumber(raw.clickcount),
+  };
+}
+
+export function isStationLike(value: unknown): value is RawStation {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as RawStation).stationuuid === "string" &&
+    typeof (value as RawStation).name === "string"
+  );
+}
+
+const UPPERCASE_WORDS = new Set(["fm", "am", "air", "hd", "tv", "ks", "msv", "jn", "ttr", "ibc", "trt", "slbc", "sl", "ar"]);
+
+/**
+ * Turns slug-like names from Radio Browser ("90s-tamil-melodies",
+ * "Aanmeega_Sudar") into readable titles ("90s Tamil Melodies").
+ * Names that already contain spaces are left as their owners wrote them.
+ * The raw name is still used for URLs, so links never change.
+ */
+export function getStationDisplayName(name: string): string {
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  if (!trimmed) return "Untitled Station";
+  if (/\s/.test(trimmed) || !/[-_]/.test(trimmed)) return trimmed;
+
+  return trimmed
+    .replace(/(\d+)-(\d)(?=[-_]|$)/g, "$1.$2") // 89-4 → 89.4
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => {
+      const lower = word.toLowerCase();
+      if (UPPERCASE_WORDS.has(lower) || /^hd\d$/.test(lower)) {
+        return word.toUpperCase();
+      }
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(" ");
+}
+
+export function parseStationTags(station: Pick<Station, "tags">): string[] {
+  if (!station.tags) return [];
+  return station.tags
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+}
+
+/** Short place label for tiles and the player: state, else country. */
+export function getStationPlace(station: Pick<Station, "state" | "country">): string {
+  return station.state || station.country || "Tamil";
+}
+
+/** Removes accents so "Tamil Nādu" matches "tamil nadu". */
+export function normalizeText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}

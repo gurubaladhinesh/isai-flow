@@ -1,7 +1,27 @@
 import Link from "next/link";
-import { POPULAR_GENRES, POPULAR_LOCATIONS, SITE_NAME } from "@/src/lib/site";
+import { getAllTamilStations, type Station } from "@/src/lib/radio-api";
+import {
+  GENRES,
+  LOCATIONS,
+  filterByGenre,
+  filterByLocation,
+} from "@/src/lib/categories";
+import { SITE_NAME } from "@/src/lib/site";
 
-export function Footer() {
+export async function Footer() {
+  const stations: Station[] = await getAllTamilStations().catch(() => []);
+  // Only link to pages that have stations (all of them if data is missing).
+  const genres =
+    stations.length > 0
+      ? GENRES.filter((genre) => filterByGenre(stations, genre).length > 0)
+      : GENRES;
+  const locations =
+    stations.length > 0
+      ? LOCATIONS.filter(
+          (location) => filterByLocation(stations, location).length > 0,
+        )
+      : LOCATIONS;
+
   return (
     <footer className="mt-4 border-t border-[var(--border)] pt-6 text-sm text-[var(--muted)]">
       <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
@@ -11,8 +31,8 @@ export function Footer() {
           </h2>
           <p className="mt-2 max-w-sm text-sm leading-relaxed">
             {SITE_NAME} is a free Tamil internet radio player. Stream live FM
-            stations, Carnatic music, and film hits from India, Sri Lanka,
-            Malaysia, and beyond.
+            stations, film hits, devotional and Carnatic music from India,
+            Sri Lanka, Singapore, Canada and beyond.
           </p>
         </div>
 
@@ -21,7 +41,7 @@ export function Footer() {
             Browse by genre
           </h2>
           <ul className="mt-2 space-y-1.5">
-            {POPULAR_GENRES.map((genre) => (
+            {genres.map((genre) => (
               <li key={genre.slug}>
                 <Link
                   href={`/genre/${genre.slug}`}
@@ -71,7 +91,7 @@ export function Footer() {
             Browse by location
           </h2>
           <ul className="mt-2 space-y-1.5">
-            {POPULAR_LOCATIONS.map((location) => (
+            {locations.map((location) => (
               <li key={location.slug}>
                 <Link
                   href={`/location/${location.slug}`}

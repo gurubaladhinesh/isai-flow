@@ -1,20 +1,25 @@
+import Link from "next/link";
 import {
-  getRelatedStations,
+  getAllTamilStations,
   getStationById,
   getTamilStations,
 } from "@/src/lib/radio-api";
 import { notFound } from "next/navigation";
-import { MapPin, Signal, Headphones } from "lucide-react";
+import { ExternalLink, Headphones, MapPin, Signal } from "lucide-react";
 import { Breadcrumb } from "@/src/components/Breadcrumb";
 import { ShareButtons } from "@/src/components/ShareButtons";
 import { StationPlayControls } from "@/src/components/StationPlayControls";
 import { StationArtwork } from "@/src/components/StationArtwork";
 import { StationGrid } from "@/src/components/StationGrid";
+import { extractStationId, getStationUrl } from "@/src/lib/slug";
+import { getStationDisplayName, parseStationTags } from "@/src/lib/station";
 import {
-  createSlug,
-  extractStationId,
-  getStationUrl,
-} from "@/src/lib/slug";
+  GENRES,
+  LOCATIONS,
+  getRelatedStations,
+  stationMatchesGenre,
+  stationMatchesLocation,
+} from "@/src/lib/categories";
 import { SITE_NAME, SITE_URL } from "@/src/lib/site";
 import {
   buildBreadcrumbJsonLd,
@@ -32,18 +37,14 @@ import {
 export const revalidate = 3600;
 
 interface PageProps {
-  params: Promise<{ id: string }> | { id: string };
-}
-
-async function resolveParams(params: PageProps["params"]) {
-  return await Promise.resolve(params);
+  params: Promise<{ id: string }>;
 }
 
 export async function generateStaticParams() {
   try {
     const stations = await getTamilStations({ limit: 100 });
     return stations.map((station) => ({
-      id: `${station.stationuuid}-${createSlug(station.name)}`,
+      id: getStationUrl(station).replace(/^\/station\//, ""),
     }));
   } catch (error) {
     console.error("Failed to generate static station params", error);
@@ -52,8 +53,8 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: PageProps) {
-  const resolved = await resolveParams(params);
-  const stationId = extractStationId(resolved.id);
+  const { id } = await params;
+  const stationId = extractStationId(id);
   const station = await getStationById(stationId);
 
   if (!station) {
@@ -63,7 +64,7 @@ export async function generateMetadata({ params }: PageProps) {
     };
   }
 
-  const baseTitle = station.name || "Tamil Radio Station";
+  const baseTitle = getStationDisplayName(station.name);
   const location = station.state
     ? `${station.state}, ${station.country}`
     : station.country;
@@ -89,7 +90,7 @@ export async function generateMetadata({ params }: PageProps) {
       type: "website",
       url,
       images: [{ url: ogImage, alt: baseTitle }],
-      locale: "ta_IN",
+      locale: "en_IN",
       siteName: SITE_NAME,
     },
     twitter: {
@@ -105,34 +106,42 @@ export async function generateMetadata({ params }: PageProps) {
 }
 
 export default async function StationPage({ params }: PageProps) {
-  const resolved = await resolveParams(params);
-  const stationId = extractStationId(resolved.id);
+  const { id } = await params;
+  const stationId = extractStationId(id);
   const station = await getStationById(stationId);
 
   if (!station) {
     notFound();
   }
 
-  const tags = station.tags
-    ? station.tags
-        .split(",")
-        .map((tag) => tag.trim())
-        .filter(Boolean)
-    : [];
+  const tags = parseStationTags(station);
+  const displayName = getStationDisplayName(station.name);
 
   const locationLabel = station.state
     ? `${station.state}, ${station.country}`
     : station.country || "Worldwide";
 
-  const relatedStations = await getRelatedStations(station).catch(() => []);
+  const catalogue = await getAllTamilStations().catch(() => []);
+  const relatedStations = getRelatedStations(station, catalogue, 12);
+  const browseLinks = [
+    ...GENRES.filter((genre) => stationMatchesGenre(station, genre)).map(
+      (genre) => ({ href: `/genre/${genre.slug}`, label: genre.label }),
+    ),
+    ...LOCATIONS.filter((location) =>
+      stationMatchesLocation(station, location),
+    ).map((location) => ({
+      href: `/location/${location.slug}`,
+      label: `Tamil radio in ${location.label}`,
+    })),
+  ];
   const stationPath = getStationUrl(station);
   const stationUrl = `${SITE_URL}${stationPath}`;
   const faqs = buildStationFaqs(station);
 
   const breadcrumbItems = [
     { label: "Home", href: "/" },
-    { label: "Stations", href: "/" },
-    { label: station.name },
+    { label: "Stations", href: "/#all-stations" },
+    { label: displayName },
   ];
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd(breadcrumbItems);
@@ -161,7 +170,7 @@ export default async function StationPage({ params }: PageProps) {
           <div className="relative mx-auto aspect-square w-full max-w-[280px] overflow-hidden rounded-3xl bg-[#15201c] shadow-2xl sm:mx-0 sm:w-56 sm:max-w-none md:w-64">
             <StationArtwork
               src={station.favicon}
-              alt={station.name}
+              alt={displayName}
               sizes="280px"
               className="object-cover"
               priority
@@ -174,7 +183,7 @@ export default async function StationPage({ params }: PageProps) {
                 Live station
               </p>
               <h1 className="font-display text-3xl font-semibold tracking-tight text-brand-gradient sm:text-4xl">
-                {station.name}
+                {displayName}
               </h1>
             </div>
 
@@ -195,7 +204,7 @@ export default async function StationPage({ params }: PageProps) {
 
               <div className="flex items-center gap-1.5">
                 <Headphones className="h-4 w-4 text-[var(--accent-bright)]" />
-                <span>{station.clickcount.toLocaleString()} listeners</span>
+                <span>{station.clickcount.toLocaleString("en-IN")} plays</span>
               </div>
             </div>
 
@@ -212,15 +221,18 @@ export default async function StationPage({ params }: PageProps) {
               </div>
             ) : null}
 
-            <StationPlayControls station={station} />
-            <ShareButtons title={station.name} url={stationUrl} />
+            <StationPlayControls
+              station={station}
+              queue={[station, ...relatedStations]}
+            />
+            <ShareButtons title={displayName} url={stationUrl} />
           </div>
         </div>
       </section>
 
       <section className="rounded-3xl border border-[var(--border)] bg-white/[0.02] p-5 sm:p-6">
         <h2 className="font-display text-lg font-semibold text-[var(--text)]">
-          About {station.name}
+          About {displayName}
         </h2>
         <div className="mt-4 space-y-3 text-sm leading-relaxed text-[var(--muted)] sm:text-base">
           <p>{buildStationIntro(station)}</p>
@@ -261,6 +273,30 @@ export default async function StationPage({ params }: PageProps) {
             </dd>
           </div>
         </dl>
+        {browseLinks.length > 0 || station.homepage ? (
+          <div className="mt-6 flex flex-wrap gap-2 border-t border-[var(--border)] pt-6">
+            {browseLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="rounded-full border border-[var(--border)] bg-white/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+              >
+                {link.label}
+              </Link>
+            ))}
+            {/^https?:\/\//.test(station.homepage) ? (
+              <a
+                href={station.homepage}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-white/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+              >
+                Station website
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <section className="rounded-3xl border border-[var(--border)] bg-white/[0.02] p-5 sm:p-6">
@@ -287,7 +323,7 @@ export default async function StationPage({ params }: PageProps) {
               More Tamil radio stations you might enjoy.
             </p>
           </div>
-          <StationGrid stations={relatedStations} />
+          <StationGrid stations={relatedStations} queue={relatedStations} />
         </section>
       ) : null}
     </div>

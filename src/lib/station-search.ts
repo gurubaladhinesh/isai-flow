@@ -1,19 +1,29 @@
-import type { Station } from "@/src/lib/radio-api";
+import {
+  getStationDisplayName,
+  normalizeText,
+  type Station,
+} from "@/src/lib/station";
 
+/**
+ * True when every word of the query appears in the station's name,
+ * readable name, place or tags. Accents are ignored.
+ */
 export function stationMatchesQuery(station: Station, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return false;
+  const words = normalizeText(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return false;
 
-  const haystack = [
-    station.name,
-    station.country,
-    station.state,
-    station.tags,
-    station.language,
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
+  const haystack = normalizeText(
+    [
+      station.name,
+      getStationDisplayName(station.name),
+      station.country,
+      station.state,
+      station.tags,
+      station.language,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
 
-  return haystack.includes(q);
+  return words.every((word) => haystack.includes(word));
 }

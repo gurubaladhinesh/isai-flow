@@ -1,10 +1,17 @@
 "use client";
 
-import { Heart, PauseCircle, PlayCircle } from "lucide-react";
-import type { Station } from "@/src/lib/radio-api";
+import { Heart, CirclePause, CirclePlay } from "lucide-react";
+import type { Station } from "@/src/lib/station";
 import { usePlayer } from "@/src/context/PlayerContext";
 
-export function StationPlayControls({ station }: { station: Station }) {
+export function StationPlayControls({
+  station,
+  queue,
+}: {
+  station: Station;
+  /** Stations next/previous move through after this one. */
+  queue?: Station[];
+}) {
   const {
     playStation,
     togglePlay,
@@ -22,7 +29,7 @@ export function StationPlayControls({ station }: { station: Station }) {
       togglePlay();
       return;
     }
-    playStation(station);
+    playStation(station, queue);
   };
 
   return (
@@ -34,12 +41,12 @@ export function StationPlayControls({ station }: { station: Station }) {
       >
         {isCurrent && isPlaying ? (
           <>
-            <PauseCircle className="h-5 w-5" />
+            <CirclePause className="h-5 w-5" />
             <span>Pause</span>
           </>
         ) : (
           <>
-            <PlayCircle className="h-5 w-5" />
+            <CirclePlay className="h-5 w-5" />
             <span>{isCurrent ? "Resume" : "Play Station"}</span>
           </>
         )}
@@ -53,7 +60,7 @@ export function StationPlayControls({ station }: { station: Station }) {
             ? "border-[var(--warm)]/40 bg-[var(--warm-soft)] text-[var(--warm)]"
             : "border-[var(--border)] bg-white/5 text-[var(--muted)] hover:text-[var(--text)]"
         }`}
-        aria-label={favorited ? "Remove favorite" : "Add favorite"}
+        aria-pressed={favorited}
       >
         <Heart className={`h-4 w-4 ${favorited ? "fill-current" : ""}`} />
         <span>{favorited ? "Favorited" : "Favorite"}</span>

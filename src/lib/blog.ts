@@ -95,7 +95,7 @@ export const BLOG_POSTS: BlogPost[] = [
         heading: "Popular stations for expats",
         paragraphs: [
           "Chennai-based FM stations are the most requested among diaspora listeners. Sri Lankan Tamil stations are essential for listeners in Europe and the Gulf. Malaysian Tamil radio connects the large Tamil community in Kuala Lumpur and beyond.",
-          `Explore location pages on ${SITE_NAME} — Tamil Nadu, Chennai, Sri Lanka, Malaysia, and India — to find stations that match where you are from.`,
+          `Explore location pages on ${SITE_NAME} — Tamil Nadu, Chennai, India, Sri Lanka, Singapore and Canada — to find stations that match where you are from.`,
         ],
       },
     ],

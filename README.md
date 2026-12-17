@@ -15,23 +15,24 @@ Isai Flow is a single-page **Tamil internet radio** web app built with **Next.js
 
 ## Tech Stack
 
-- **Framework**: Next.js 14 (App Router)
-- **UI**: Tailwind CSS, Lucide Icons
-- **Language**: TypeScript / React
-- **Data Source**: [Radio Browser API](https://www.radio-browser.info/)
+- **Framework**: Next.js 16 (App Router), React 19
+- **UI**: Tailwind CSS 4, Lucide Icons
+- **Language**: TypeScript
+- **Playback**: HTML5 audio, with [hls.js](https://github.com/video-dev/hls.js) loaded only for HLS streams
+- **Data Source**: [Radio Browser API](https://www.radio-browser.info/), with mirror fallback
 
 ## Features
 
-- Curated **Tamil** internet radio stations (tag-based search).
-- Only **HTTPS** streams are used (suitable for Vercel/Railway, avoids mixed content).
-- Global audio player with:
-  - Play / Pause
-  - Volume control
-  - Persistent `<audio>` element across navigation
-- Recent stations list in the sidebar.
-- Responsive station grid with up to **8 tiles per row** on large screens.
-- Loading skeletons for smooth perceived performance.
-- GitHub link badge: “created using vibe coding”.
+- The whole Tamil catalogue (~200 stations) loads with the page: instant search, filters by genre and country, and a **Surprise me** button.
+- Genre pages (film songs, FM, retro, devotional, Carnatic, news, comedy) and location pages, matched on station names as well as tags.
+- Persistent player with:
+  - Play / pause, next / previous station, volume, sleep timer
+  - Lock-screen, notification and headphone-button controls (Media Session API)
+  - Automatic fallback to a station's other stream URL, https upgrade for http streams, and a 20 s connect timeout
+  - Plays are reported to Radio Browser so its popularity ranking stays accurate
+- Favorites and recently played, saved on the device.
+- Station pages with share buttons, FAQs, structured data and related stations.
+- Installable as an app (web manifest with PNG and maskable icons).
 
 ## Local Development
 
@@ -44,3 +45,5 @@ npm run dev
 ```
 
 Then open `http://localhost:3000` in your browser.
+
+Optional settings are listed in `.env.example` (Google Analytics and Search Console).

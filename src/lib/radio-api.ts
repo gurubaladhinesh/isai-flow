@@ -1,215 +1,115 @@
-export interface Station {
-  stationuuid: string;
-  name: string;
-  favicon: string;
-  url: string;
-  url_resolved: string;
-  country: string;
-  state: string;
-  language: string;
-  tags: string;
-  bitrate: number;
-  clickcount: number;
-  ssl_error: number;
-}
+import { unstable_cache } from "next/cache";
+import { toStation, type RawStation, type Station } from "@/src/lib/station";
+import { RADIO_BROWSER_HOSTS } from "@/src/lib/radio-browser-hosts";
 
-const RADIO_BROWSER_ENDPOINT =
-  "https://de1.api.radio-browser.info/json/stations/search";
+export type { Station } from "@/src/lib/station";
 
-interface FetchStationsOptions {
-  signal?: AbortSignal;
-  offset?: number;
-  limit?: number;
-}
+const REQUEST_TIMEOUT_MS = 8000;
+const USER_AGENT = "isai-flow/1.0 (https://www.isaiflow.in)";
 
-export async function getTamilStations(
-  options: FetchStationsOptions = {},
-): Promise<Station[]> {
-  const url = new URL(RADIO_BROWSER_ENDPOINT);
+/**
+ * Fetches a Radio Browser path from the first mirror that answers.
+ * `path` starts with `/json/...`.
+ */
+async function radioBrowserFetch(path: string): Promise<Response> {
+  let lastError: unknown = null;
 
-  const limit = options.limit ?? 32;
-  const offset = options.offset ?? 0;
+  for (const host of RADIO_BROWSER_HOSTS) {
+    try {
+      const response = await fetch(`https://${host}${path}`, {
+        headers: { "User-Agent": USER_AGENT },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        next: { revalidate: 3600 },
+      });
 
-  url.searchParams.set("language", "tamil");
-  url.searchParams.set("limit", String(limit));
-  url.searchParams.set("offset", String(offset));
-  url.searchParams.set("order", "clickcount");
-  url.searchParams.set("hidebroken", "true");
-  url.searchParams.set("reverse", "true");
-
-  const response = await fetch(url.toString(), {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": "isai-flow/1.0 (https://www.isaiflow.in)",
-    },
-    signal: options.signal,
-    next: { revalidate: 3600 },
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch stations: ${response.statusText}`);
-  }
-
-  const data = (await response.json()) as Station[];
-
-  // Allow both HTTPS and HTTP streams and rely on Radio Browser's
-  // own `hidebroken=true` filter. We only de-duplicate by UUID.
-  const uniqueById = new Map<string, Station>();
-  for (const station of data) {
-    if (!uniqueById.has(station.stationuuid)) {
-      uniqueById.set(station.stationuuid, station);
+      // 4xx means the request itself is wrong; another mirror won't help.
+      if (response.ok || (response.status >= 400 && response.status < 500)) {
+        return response;
+      }
+      lastError = new Error(`${host} answered ${response.status}`);
+    } catch (error) {
+      lastError = error;
     }
   }
 
-  return Array.from(uniqueById.values());
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("All Radio Browser mirrors failed");
 }
 
 export const ALL_TAMIL_STATIONS_LIMIT = 1000;
 
-export async function getAllTamilStations(): Promise<Station[]> {
-  // One Radio Browser request is enough for the Tamil catalogue and stays
-  // within Vercel serverless time limits. Sequential paging was too slow and
-  // got cancelled when the client aborted the search request.
-  return getTamilStations({ offset: 0, limit: ALL_TAMIL_STATIONS_LIMIT });
-}
-
-export async function getStationsByTag(
-  tag: string,
-  options: FetchStationsOptions = {},
-): Promise<Station[]> {
-  const url = new URL(RADIO_BROWSER_ENDPOINT);
-  const limit = options.limit ?? 32;
-  const offset = options.offset ?? 0;
-
-  url.searchParams.set("tag", tag);
-  url.searchParams.set("language", "tamil");
-  url.searchParams.set("limit", String(limit));
-  url.searchParams.set("offset", String(offset));
-  url.searchParams.set("order", "clickcount");
-  url.searchParams.set("hidebroken", "true");
-  url.searchParams.set("reverse", "true");
-
-  const response = await fetch(url.toString(), {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": "isai-flow/1.0 (https://www.isaiflow.in)",
-    },
-    signal: options.signal,
-    next: { revalidate: 3600 },
+async function fetchAllTamilStations(): Promise<Station[]> {
+  const params = new URLSearchParams({
+    language: "tamil",
+    limit: String(ALL_TAMIL_STATIONS_LIMIT),
+    offset: "0",
+    order: "clickcount",
+    hidebroken: "true",
+    reverse: "true",
   });
 
+  const response = await radioBrowserFetch(
+    `/json/stations/search?${params.toString()}`,
+  );
   if (!response.ok) {
-    throw new Error(`Failed to fetch stations by tag: ${response.statusText}`);
+    throw new Error(`Failed to fetch stations: ${response.status}`);
   }
 
-  return (await response.json()) as Station[];
-}
-
-export async function getStationsByLocation(
-  filters: { state?: string; country?: string },
-  options: FetchStationsOptions = {},
-): Promise<Station[]> {
-  const url = new URL(RADIO_BROWSER_ENDPOINT);
-  const limit = options.limit ?? 32;
-  const offset = options.offset ?? 0;
-
-  if (filters.state) {
-    url.searchParams.set("state", filters.state);
-  }
-  if (filters.country) {
-    url.searchParams.set("country", filters.country);
-  }
-
-  url.searchParams.set("language", "tamil");
-  url.searchParams.set("limit", String(limit));
-  url.searchParams.set("offset", String(offset));
-  url.searchParams.set("order", "clickcount");
-  url.searchParams.set("hidebroken", "true");
-  url.searchParams.set("reverse", "true");
-
-  const response = await fetch(url.toString(), {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": "isai-flow/1.0 (https://www.isaiflow.in)",
-    },
-    signal: options.signal,
-    next: { revalidate: 3600 },
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch stations by location: ${response.statusText}`,
-    );
-  }
-
-  return (await response.json()) as Station[];
-}
-
-export async function getRelatedStations(
-  station: Station,
-  limit = 6,
-): Promise<Station[]> {
-  const tags = station.tags
-    ?.split(",")
-    .map((tag) => tag.trim())
-    .filter(Boolean);
-
-  if (tags && tags.length > 0) {
-    const related = await getStationsByTag(tags[0], { limit: limit + 1 }).catch(
-      () => [] as Station[],
-    );
-    const filtered = related.filter(
-      (item) => item.stationuuid !== station.stationuuid,
-    );
-    if (filtered.length > 0) {
-      return filtered.slice(0, limit);
+  const data = (await response.json()) as RawStation[];
+  const uniqueById = new Map<string, Station>();
+  for (const raw of data) {
+    const station = toStation(raw);
+    if (station.stationuuid && !uniqueById.has(station.stationuuid)) {
+      uniqueById.set(station.stationuuid, station);
     }
   }
 
-  if (station.country) {
-    const related = await getStationsByLocation(
-      { country: station.country },
-      { limit: limit + 1 },
-    ).catch(() => [] as Station[]);
-    return related
-      .filter((item) => item.stationuuid !== station.stationuuid)
-      .slice(0, limit);
-  }
-
-  return [];
+  return Array.from(uniqueById.values()).sort(
+    (a, b) => b.clickcount - a.clickcount,
+  );
 }
 
 /**
- * Fetches a single station by its UUID
+ * The whole Tamil catalogue (about 200 stations), most played first.
+ * One cached request backs the home page, search, genre and location pages,
+ * related stations and the sitemap.
+ */
+export const getAllTamilStations = unstable_cache(
+  fetchAllTamilStations,
+  ["tamil-stations-catalogue-v2"],
+  { revalidate: 3600 },
+);
+
+export async function getTamilStations(
+  options: { offset?: number; limit?: number } = {},
+): Promise<Station[]> {
+  const offset = Math.max(0, options.offset ?? 0);
+  const limit = Math.max(1, options.limit ?? 32);
+  const stations = await getAllTamilStations();
+  return stations.slice(offset, offset + limit);
+}
+
+/**
+ * Fetches a single station by its UUID. Stations that are not in the Tamil
+ * catalogue still resolve, so links shared earlier keep working.
  */
 export async function getStationById(uuid: string): Promise<Station | null> {
-  const url = `https://de1.api.radio-browser.info/json/stations/byuuid/${uuid}`;
+  const catalogue = await getAllTamilStations().catch(() => [] as Station[]);
+  const cached = catalogue.find((station) => station.stationuuid === uuid);
+  if (cached) return cached;
 
   try {
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "isai-flow/1.0 (https://www.isaiflow.in)",
-      },
-      next: { revalidate: 3600 }, // Revalidate every hour
-    });
-
+    const response = await radioBrowserFetch(
+      `/json/stations/byuuid/${encodeURIComponent(uuid)}`,
+    );
     if (!response.ok) {
-      console.error(`Failed to fetch station: ${response.statusText}`);
+      console.error(`Failed to fetch station: ${response.status}`);
       return null;
     }
 
-    const data = (await response.json()) as Station[];
-
-    if (data.length === 0) {
-      return null;
-    }
-
-    return data[0];
+    const data = (await response.json()) as RawStation[];
+    return data.length > 0 ? toStation(data[0]) : null;
   } catch (error) {
     console.error("Error fetching station:", error);
     return null;

@@ -1,43 +1,53 @@
 "use client";
 
 import {
-  startTransition,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search, X } from "lucide-react";
-import type { Station } from "@/src/lib/radio-api";
+import { Search, Shuffle, X } from "lucide-react";
+import type { Station } from "@/src/lib/station";
 import { StationGrid } from "@/src/components/StationGrid";
-import { usePlayer } from "@/src/context/PlayerContext";
+import { readRecentStations, usePlayer } from "@/src/context/PlayerContext";
 import { stationMatchesQuery } from "@/src/lib/station-search";
 import {
-  fetchStationPage,
-  mergeStations,
-  prefetchStationPage,
-  searchStations,
-  seedStationPage,
-} from "@/src/lib/station-page-cache";
+  GENRES,
+  getCountries,
+  stationMatchesGenre,
+} from "@/src/lib/categories";
 import {
-  clearHomeScrollState,
   readHomeScrollState,
   saveHomeScrollState,
+  shouldRestoreScroll,
   smoothScrollIntoView,
   smoothScrollTo,
 } from "@/src/lib/scroll";
 
 interface StationsPageClientProps {
-  initialStations: Station[];
-  initialOffset: number;
+  /** The whole catalogue, most played first. */
+  stations: Station[];
   pageSize?: number;
 }
 
-const PREFETCH_ROOT_MARGIN = "300% 0px 300% 0px";
-const SKELETON_COUNT = 12;
-const SEARCH_DEBOUNCE_MS = 200;
+const POPULAR_COUNT = 8;
+const REVEAL_ROOT_MARGIN = "0px 0px 150% 0px";
+const MAX_COUNTRY_CHIPS = 6;
+
+function subscribeNothing() {
+  return () => {};
+}
+
+interface FilterOption {
+  /** "genre:film" or "country:India". */
+  id: string;
+  label: string;
+  count: number;
+  matches: (station: Station) => boolean;
+}
 
 function SectionHeading({
   id,
@@ -60,71 +70,85 @@ function SectionHeading({
 }
 
 export function StationsPageClient({
-  initialStations,
-  initialOffset,
+  stations,
   pageSize = 48,
 }: StationsPageClientProps) {
-  const [stations, setStations] = useState<Station[]>(initialStations);
-  const [offset, setOffset] = useState(initialOffset);
-  const [isLoading, setIsLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [query, setQuery] = useState("");
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [searchResults, setSearchResults] = useState<Station[] | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const normalizedQuery = query.trim().toLowerCase();
-  const loadTriggerRef = useRef<HTMLDivElement | null>(null);
-  const catalogRef = useRef<HTMLDivElement | null>(null);
-  const loadingRef = useRef(false);
-  const restoredRef = useRef(false);
-  const searchRequestIdRef = useRef(0);
-  const offsetRef = useRef(initialOffset);
-  const hasMoreRef = useRef(true);
-  const stateRef = useRef({
-    stations: initialStations,
-    offset: initialOffset,
-    hasMore: true,
-    query: "",
-  });
   const searchParams = useSearchParams();
-  const { favoriteStations, recentStations } = usePlayer();
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
+  const [filterId, setFilterId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(pageSize);
+  // Recently played as it was when the page opened, so the list does not
+  // jump when you press play. The sidebar shows the live list. It is only
+  // shown after hydration because the server cannot read localStorage.
+  const isClient = useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false,
+  );
+  const [recentAtOpen] = useState<Station[]>(() =>
+    typeof window === "undefined" ? [] : readRecentStations(),
+  );
+  const recentSnapshot = isClient ? recentAtOpen : [];
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const catalogRef = useRef<HTMLDivElement | null>(null);
+  const stateRef = useRef({ visibleCount, query, filterId });
+  const { favoriteStations, playRandom } = usePlayer();
 
-  offsetRef.current = offset;
-  hasMoreRef.current = hasMore;
-  stateRef.current = { stations, offset, hasMore, query };
+  const trimmedQuery = query.trim();
 
-  const queuePrefetch = useCallback(
-    (fromOffset: number) => {
-      if (!hasMoreRef.current) return;
-      prefetchStationPage(fromOffset, pageSize);
-      prefetchStationPage(fromOffset + pageSize, pageSize);
-    },
-    [pageSize],
+  useEffect(() => {
+    stateRef.current = { visibleCount, query, filterId };
+  }, [visibleCount, query, filterId]);
+
+  const filterOptions = useMemo<FilterOption[]>(() => {
+    const genreOptions = GENRES.map((genre) => ({
+      id: `genre:${genre.slug}`,
+      label: genre.chip,
+      count: stations.filter((station) => stationMatchesGenre(station, genre))
+        .length,
+      matches: (station: Station) => stationMatchesGenre(station, genre),
+    }));
+    const countryOptions = getCountries(stations)
+      .filter((country) => country.count >= 2)
+      .slice(0, MAX_COUNTRY_CHIPS)
+      .map((country) => ({
+        id: `country:${country.name}`,
+        label: country.name,
+        count: country.count,
+        matches: (station: Station) => station.country === country.name,
+      }));
+    return [...genreOptions, ...countryOptions].filter(
+      (option) => option.count > 0,
+    );
+  }, [stations]);
+
+  const activeFilter = filterOptions.find((option) => option.id === filterId);
+  const isBrowsing = !trimmedQuery && !activeFilter;
+
+  const filteredStations = useMemo(() => {
+    let list = stations;
+    if (activeFilter) list = list.filter(activeFilter.matches);
+    if (trimmedQuery) {
+      list = list.filter((station) => stationMatchesQuery(station, trimmedQuery));
+    }
+    return list;
+  }, [stations, activeFilter, trimmedQuery]);
+
+  const popularStations = useMemo(
+    () => stations.slice(0, POPULAR_COUNT),
+    [stations],
   );
 
-  const persistScrollState = useCallback(() => {
-    const current = stateRef.current;
-    saveHomeScrollState({
-      scrollY: window.scrollY,
-      offset: current.offset,
-      stations: current.stations,
-      hasMore: current.hasMore,
-      query: current.query,
-    });
-  }, []);
+  const catalogStations = useMemo(
+    () => (isBrowsing ? stations.slice(POPULAR_COUNT) : filteredStations),
+    [isBrowsing, stations, filteredStations],
+  );
 
+  const visibleStations = catalogStations.slice(0, visibleCount);
+  const hasMore = visibleCount < catalogStations.length;
+
+  // Restore where the listener was when they come back to the page.
   useEffect(() => {
-    const initialQuery = searchParams.get("q");
-    if (initialQuery) {
-      setQuery(initialQuery);
-    }
-  }, [searchParams]);
-
-  useEffect(() => {
-    if (restoredRef.current) return;
-    restoredRef.current = true;
-
     const hash = window.location.hash.replace(/^#/, "");
     if (hash) {
       requestAnimationFrame(() => {
@@ -135,212 +159,192 @@ export function StationsPageClient({
     }
 
     const saved = readHomeScrollState();
-    if (!saved || saved.stations.length === 0) return;
-
-    setStations(saved.stations);
-    setOffset(saved.offset);
-    offsetRef.current = saved.offset;
-    setHasMore(saved.hasMore);
-    hasMoreRef.current = saved.hasMore;
-    if (saved.query) setQuery(saved.query);
+    if (!saved || searchParams.get("q") || !shouldRestoreScroll()) return;
 
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        smoothScrollTo(saved.scrollY, "auto");
-      });
+      setVisibleCount(Math.max(pageSize, saved.visibleCount));
+      setQuery(saved.query);
+      setFilterId(saved.filter);
+      requestAnimationFrame(() => smoothScrollTo(saved.scrollY, "instant"));
+    });
+    // Runs once on mount by design.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const persistScrollState = useCallback(() => {
+    const current = stateRef.current;
+    saveHomeScrollState({
+      scrollY: window.scrollY,
+      visibleCount: current.visibleCount,
+      query: current.query,
+      filter: current.filterId,
     });
   }, []);
 
+  // Saved while scrolling, and frozen the moment a link is followed: by the
+  // time this page unmounts, Next.js has already scrolled for the next page.
   useEffect(() => {
+    let frame = 0;
+    let frozen = false;
+    const onScroll = () => {
+      if (frame || frozen) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!frozen) persistScrollState();
+      });
+    };
+    const onLinkClick = (event: MouseEvent) => {
+      if ((event.target as Element | null)?.closest?.("a[href]")) {
+        persistScrollState();
+        frozen = true;
+      }
+    };
+    const onPopState = () => {
+      frozen = true;
+    };
+    document.addEventListener("click", onLinkClick, true);
+    window.addEventListener("popstate", onPopState);
     const onVisibility = () => {
       if (document.visibilityState === "hidden") persistScrollState();
     };
-    const onPageHide = () => persistScrollState();
-
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", onPageHide);
-
+    window.addEventListener("pagehide", persistScrollState);
     return () => {
-      persistScrollState();
+      cancelAnimationFrame(frame);
+      document.removeEventListener("click", onLinkClick, true);
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pagehide", persistScrollState);
     };
   }, [persistScrollState]);
 
+  // Reveal more tiles as the listener nears the end. All data is already
+  // here, so this only limits how many tiles render at once.
   useEffect(() => {
-    if (!normalizedQuery) return;
-    const catalog = catalogRef.current;
-    if (!catalog) return;
-    const frame = requestAnimationFrame(() => {
-      smoothScrollIntoView(catalog, "start");
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [normalizedQuery]);
-
-  const appendStations = useCallback((incoming: Station[]) => {
-    startTransition(() => {
-      setStations((prev) => mergeStations(prev, incoming));
-    });
-  }, []);
-
-  const loadMore = useCallback(async () => {
-    if (loadingRef.current || !hasMoreRef.current) return;
-
-    loadingRef.current = true;
-    setIsLoading(true);
-    setLoadError(null);
-
-    const requestOffset = offsetRef.current;
-
-    try {
-      const next = await fetchStationPage(requestOffset, pageSize);
-
-      appendStations(next);
-      const nextOffset = requestOffset + next.length;
-      offsetRef.current = nextOffset;
-      setOffset(nextOffset);
-
-      if (next.length === 0) {
-        hasMoreRef.current = false;
-        setHasMore(false);
-      } else {
-        queuePrefetch(nextOffset);
-      }
-    } catch (error) {
-      console.error(error);
-      setLoadError("Couldn’t load more stations. Scroll again to retry.");
-    } finally {
-      loadingRef.current = false;
-      setIsLoading(false);
-    }
-  }, [appendStations, pageSize, queuePrefetch]);
-
-  const handleLoadTrigger = useCallback((node: HTMLDivElement | null) => {
-    loadTriggerRef.current = node;
-  }, []);
-
-  // Seed client cache with SSR data and warm upcoming pages immediately.
-  useEffect(() => {
-    seedStationPage(0, pageSize, initialStations);
-    queuePrefetch(initialOffset);
-  }, [initialOffset, initialStations, pageSize, queuePrefetch]);
-
-  useEffect(() => {
-    if (!hasMore || normalizedQuery) return;
-    const trigger = loadTriggerRef.current;
-    if (!trigger) return;
-
+    if (!hasMore) return;
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        const [entry] = entries;
-        if (entry.isIntersecting && !loadingRef.current) {
-          void loadMore();
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((count) => count + pageSize);
         }
       },
-      {
-        root: null,
-        rootMargin: PREFETCH_ROOT_MARGIN,
-        threshold: 0,
-      },
+      { rootMargin: REVEAL_ROOT_MARGIN },
     );
-
-    observer.observe(trigger);
+    observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, normalizedQuery, loadMore, stations.length]);
+  }, [hasMore, pageSize, visibleCount]);
 
-  useEffect(() => {
-    if (!normalizedQuery) {
-      searchRequestIdRef.current += 1;
-      setSearchResults(null);
-      setIsSearching(false);
-      setSearchError(null);
-      return;
+  const scrollToCatalog = () => {
+    const catalog = catalogRef.current;
+    if (catalog && catalog.getBoundingClientRect().top < 0) {
+      smoothScrollIntoView(catalog, "start");
     }
-
-    const requestId = ++searchRequestIdRef.current;
-    setIsSearching(true);
-    setSearchError(null);
-    setSearchResults(null);
-
-    const timer = window.setTimeout(() => {
-      void searchStations(normalizedQuery).then(
-        (matches) => {
-          if (searchRequestIdRef.current !== requestId) return;
-          setSearchResults(matches);
-          setIsSearching(false);
-        },
-        (error: unknown) => {
-          if (searchRequestIdRef.current !== requestId) return;
-          console.error(error);
-          setSearchError(
-            "Couldn’t search the full catalogue. Showing loaded stations.",
-          );
-          setSearchResults(null);
-          setIsSearching(false);
-        },
-      );
-    }, SEARCH_DEBOUNCE_MS);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [normalizedQuery]);
-
-  const filteredStations = useMemo(() => {
-    if (!normalizedQuery) return stations;
-    if (searchResults) return searchResults;
-    return stations.filter((station) =>
-      stationMatchesQuery(station, normalizedQuery),
-    );
-  }, [stations, normalizedQuery, searchResults]);
-
-  const popularStations = useMemo(
-    () => [...stations].sort((a, b) => b.clickcount - a.clickcount).slice(0, 8),
-    [stations],
-  );
-
-  const popularIds = useMemo(
-    () => new Set(popularStations.map((station) => station.stationuuid)),
-    [popularStations],
-  );
-
-  const catalogStations = useMemo(() => {
-    if (normalizedQuery) return filteredStations;
-    return stations.filter((station) => !popularIds.has(station.stationuuid));
-  }, [normalizedQuery, filteredStations, popularIds, stations]);
-
-  const loadTriggerIndex = Math.max(0, catalogStations.length - 12);
-
-  const handleClearSearch = () => {
-    setQuery("");
-    clearHomeScrollState();
   };
 
+  const handleQueryChange = (value: string) => {
+    setQuery(value);
+    setVisibleCount(pageSize);
+  };
+
+  const handleFilter = (id: string | null) => {
+    setFilterId((current) => (current === id ? null : id));
+    setVisibleCount(pageSize);
+    scrollToCatalog();
+  };
+
+  const handleSurprise = () => {
+    const pool = filteredStations.length > 0 ? filteredStations : stations;
+    playRandom(pool);
+  };
+
+  const resultsLabel = `${filteredStations.length} station${filteredStations.length === 1 ? "" : "s"}`;
+  const resultsDescription = trimmedQuery
+    ? `${resultsLabel} matching “${trimmedQuery}”${activeFilter ? ` in ${activeFilter.label}` : ""}`
+    : `${resultsLabel} in ${activeFilter?.label ?? "the catalogue"}`;
+
+  const chipClass = (active: boolean) =>
+    `shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+      active
+        ? "border-[var(--accent)]/60 bg-[var(--accent)]/20 text-[var(--accent-bright)]"
+        : "border-[var(--border)] bg-white/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
+    }`;
+
   return (
-    <div ref={catalogRef} className="flex h-full flex-1 flex-col gap-8">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search stations, cities, or tags…"
-          className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-white/[0.04] py-3 pl-10 pr-11 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--accent)]/60 focus:bg-white/[0.06]"
-          aria-label="Search stations"
-        />
-        {query ? (
+    <div
+      ref={catalogRef}
+      className="flex h-full min-w-0 flex-1 flex-col gap-6 sm:gap-8"
+    >
+      <div className="min-w-0 space-y-3">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => handleQueryChange(e.target.value)}
+              placeholder="Search stations, cities, or tags…"
+              className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-white/[0.04] py-3 pl-10 pr-11 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--accent)]/60 focus:bg-white/[0.06]"
+              aria-label="Search stations"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => handleQueryChange("")}
+                className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
+          </div>
           <button
             type="button"
-            onClick={handleClearSearch}
-            className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
-            aria-label="Clear search"
+            onClick={handleSurprise}
+            disabled={stations.length === 0}
+            className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-2xl border border-[var(--warm)]/40 bg-[var(--warm-soft)] px-3.5 text-sm font-medium text-[var(--warm)] transition hover:bg-[var(--warm)]/25 disabled:opacity-40 sm:px-4"
+            aria-label="Surprise me: play a random station"
+            title="Play a random station"
           >
-            <X className="h-4 w-4" />
+            <Shuffle className="h-4 w-4" />
+            <span className="hidden sm:inline">Surprise me</span>
           </button>
+        </div>
+
+        {filterOptions.length > 0 ? (
+          <div
+            role="group"
+            aria-label="Filter stations"
+            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <button
+              type="button"
+              onClick={() => handleFilter(null)}
+              className={chipClass(!activeFilter)}
+              aria-pressed={!activeFilter}
+            >
+              All
+            </button>
+            {filterOptions.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => handleFilter(option.id)}
+                className={chipClass(option.id === activeFilter?.id)}
+                aria-pressed={option.id === activeFilter?.id}
+              >
+                {option.label}
+                <span className="ml-1 opacity-60">{option.count}</span>
+              </button>
+            ))}
+          </div>
         ) : null}
       </div>
 
-      {!normalizedQuery && favoriteStations.length > 0 ? (
+      {isBrowsing && favoriteStations.length > 0 ? (
         <section className="space-y-3">
           <SectionHeading
             id="favorites"
@@ -351,75 +355,56 @@ export function StationsPageClient({
         </section>
       ) : null}
 
-      {!normalizedQuery && recentStations.length > 0 ? (
+      {isBrowsing && recentSnapshot.length > 0 ? (
         <section className="space-y-3">
           <SectionHeading
             id="recent"
             title="Recently played"
             description="Pick up where you left off."
           />
-          <StationGrid stations={recentStations} priorityCount={4} />
+          <StationGrid stations={recentSnapshot} priorityCount={4} />
         </section>
       ) : null}
 
-      {!normalizedQuery ? (
+      {isBrowsing && popularStations.length > 0 ? (
         <section className="space-y-3">
           <SectionHeading
             id="popular"
             title="Popular now"
-            description="Most listened Tamil streams from the catalogue."
+            description="Most played Tamil streams this week."
           />
-          <StationGrid stations={popularStations} priorityCount={8} />
+          <StationGrid
+            stations={popularStations}
+            priorityCount={8}
+            queue={stations}
+          />
         </section>
       ) : null}
 
       <section className="space-y-3">
         <SectionHeading
           id="all-stations"
-          title={normalizedQuery ? "Search results" : "All stations"}
+          title={isBrowsing ? "All stations" : trimmedQuery ? "Search results" : activeFilter?.label ?? "Stations"}
           description={
-            normalizedQuery
-              ? isSearching
-                ? `Searching all stations for “${query.trim()}”…`
-                : `${filteredStations.length} match${filteredStations.length === 1 ? "" : "es"} for “${query.trim()}”`
-              : "Handpicked Tamil radio streams from around the world."
+            isBrowsing
+              ? `${stations.length} live Tamil stations from around the world.`
+              : resultsDescription
           }
         />
         <StationGrid
-          stations={catalogStations}
-          loadingCount={
-            (!normalizedQuery && isLoading) ||
-            (normalizedQuery && isSearching && catalogStations.length === 0)
-              ? SKELETON_COUNT
-              : 0
+          stations={visibleStations}
+          queue={isBrowsing ? stations : filteredStations}
+          priorityCount={isBrowsing ? 0 : 8}
+          emptyMessage={
+            stations.length === 0
+              ? "Stations couldn’t be loaded right now. Please refresh in a moment."
+              : "No stations match your search. Try another name, city or tag."
           }
-          priorityCount={8}
-          loadTriggerIndex={
-            !normalizedQuery && catalogStations.length > 0
-              ? loadTriggerIndex
-              : undefined
-          }
-          onLoadTrigger={!normalizedQuery ? handleLoadTrigger : undefined}
         />
+        {hasMore ? <div ref={sentinelRef} className="h-px" aria-hidden /> : null}
       </section>
 
-      {normalizedQuery && searchError ? (
-        <p className="mx-auto text-center text-[11px] text-[var(--warm)]">
-          {searchError}
-        </p>
-      ) : null}
-
-      {!normalizedQuery && loadError ? (
-        <button
-          type="button"
-          onClick={() => void loadMore()}
-          className="mx-auto flex text-[11px] text-[var(--warm)] underline-offset-2 hover:underline"
-        >
-          {loadError}
-        </button>
-      ) : null}
-
-      {!normalizedQuery && !hasMore && stations.length > 0 && !loadError ? (
+      {!hasMore && catalogStations.length > pageSize ? (
         <div className="flex items-center justify-center pb-2 text-[11px] text-[var(--muted)]">
           You’ve reached the end of the list.
         </div>

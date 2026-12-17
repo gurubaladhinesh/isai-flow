@@ -6,7 +6,7 @@ import { BookOpen, Clock, Heart, Library } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { getStationUrl } from "@/src/lib/slug";
 import { smoothScrollIntoView } from "@/src/lib/scroll";
-import type { Station } from "@/src/lib/radio-api";
+import { getStationDisplayName, type Station } from "@/src/lib/station";
 
 function StationListItem({
   station,
@@ -27,15 +27,16 @@ function StationListItem({
     >
       <Link
         href={getStationUrl(station)}
+        prefetch={false}
         className="line-clamp-1 min-w-0 flex-1 px-1.5 py-2 text-[12px]"
       >
-        {station.name || "Untitled Station"}
+        {getStationDisplayName(station.name)}
       </Link>
       <button
         type="button"
         onClick={onPlay}
         className="shrink-0 px-2 py-2 text-[10px] text-[var(--muted)] hover:text-[var(--accent-bright)]"
-        aria-label={`Play ${station.name}`}
+        aria-label={`Play ${getStationDisplayName(station.name)}`}
       >
         {station.bitrate ? `${station.bitrate} kbps` : "Play"}
       </button>
@@ -60,7 +61,7 @@ export function Sidebar() {
   const isHome = pathname === "/";
 
   return (
-    <aside className="hidden h-full w-64 flex-shrink-0 flex-col border-r border-[var(--border)] bg-[rgba(10,16,14,0.88)] px-4 py-6 text-sm backdrop-blur-xl md:flex">
+    <aside className="sticky top-0 hidden h-[calc(100dvh-6rem)] w-64 flex-shrink-0 flex-col border-r border-[var(--border)] bg-[rgba(10,16,14,0.88)] px-4 py-6 text-sm backdrop-blur-xl md:flex">
       <Link href="/" className="mb-8 flex items-center gap-3 px-1">
         <div
           className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-xl font-semibold text-[var(--accent-bright)] shadow-[0_0_28px_rgba(62,207,180,0.28)]"
@@ -135,7 +136,7 @@ export function Sidebar() {
               key={station.stationuuid}
               station={station}
               isActive={currentStation?.stationuuid === station.stationuuid}
-              onPlay={() => playStation(station)}
+              onPlay={() => playStation(station, favoriteStations)}
             />
           ))
         )}
@@ -166,7 +167,7 @@ export function Sidebar() {
               key={station.stationuuid}
               station={station}
               isActive={currentStation?.stationuuid === station.stationuuid}
-              onPlay={() => playStation(station)}
+              onPlay={() => playStation(station, recentStations)}
             />
           ))
         )}

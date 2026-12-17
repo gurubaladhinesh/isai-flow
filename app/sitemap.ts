@@ -1,55 +1,77 @@
 import type { MetadataRoute } from "next";
-import { getAllTamilStations } from "@/src/lib/radio-api";
-import { createSlug } from "@/src/lib/slug";
+import { getAllTamilStations, type Station } from "@/src/lib/radio-api";
+import { getStationUrl } from "@/src/lib/slug";
 import { getAllBlogSlugs } from "@/src/lib/blog";
-import { POPULAR_GENRES, POPULAR_LOCATIONS, SITE_URL } from "@/src/lib/site";
+import {
+  GENRES,
+  LOCATIONS,
+  filterByGenre,
+  filterByLocation,
+} from "@/src/lib/categories";
+import { SITE_URL } from "@/src/lib/site";
+
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const now = new Date();
+  let stations: Station[] = [];
+  try {
+    stations = await getAllTamilStations();
+  } catch (error) {
+    console.error("Failed to load stations for sitemap", error);
+  }
+
+  // Without data we cannot tell which pages are empty, so list them all.
+  const genres =
+    stations.length > 0
+      ? GENRES.filter((genre) => filterByGenre(stations, genre).length > 0)
+      : GENRES;
+  const locations =
+    stations.length > 0
+      ? LOCATIONS.filter(
+          (location) => filterByLocation(stations, location).length > 0,
+        )
+      : LOCATIONS;
+
   const staticPages: MetadataRoute.Sitemap = [
     {
       url: SITE_URL,
-      lastModified: new Date(),
+      lastModified: now,
       changeFrequency: "daily",
       priority: 1,
     },
-    ...POPULAR_GENRES.map((genre) => ({
+    ...genres.map((genre) => ({
       url: `${SITE_URL}/genre/${genre.slug}`,
-      lastModified: new Date(),
+      lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.7,
     })),
-    ...POPULAR_LOCATIONS.map((location) => ({
+    ...locations.map((location) => ({
       url: `${SITE_URL}/location/${location.slug}`,
-      lastModified: new Date(),
+      lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.7,
     })),
     {
       url: `${SITE_URL}/blog`,
-      lastModified: new Date(),
+      lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.8,
     },
     ...getAllBlogSlugs().map((slug) => ({
       url: `${SITE_URL}/blog/${slug}`,
-      lastModified: new Date(),
+      lastModified: now,
       changeFrequency: "monthly" as const,
       priority: 0.7,
     })),
   ];
 
-  try {
-    const stations = await getAllTamilStations();
-    const stationUrls = stations.map((station) => ({
-      url: `${SITE_URL}/station/${station.stationuuid}-${createSlug(station.name)}`,
-      lastModified: new Date(),
-      changeFrequency: "daily" as const,
-      priority: 0.8,
-    }));
+  const stationUrls = stations.map((station) => ({
+    url: `${SITE_URL}${getStationUrl(station)}`,
+    lastModified: now,
+    changeFrequency: "daily" as const,
+    priority: 0.8,
+  }));
 
-    return [...staticPages, ...stationUrls];
-  } catch (error) {
-    console.error("Failed to load stations for sitemap", error);
-    return staticPages;
-  }
+  return [...staticPages, ...stationUrls];
 }

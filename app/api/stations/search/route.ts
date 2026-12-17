@@ -1,16 +1,10 @@
 import { NextResponse } from "next/server";
-import { unstable_cache } from "next/cache";
 import { getAllTamilStations } from "@/src/lib/radio-api";
 import { stationMatchesQuery } from "@/src/lib/station-search";
 
 export const maxDuration = 15;
 
-const getCachedAllTamilStations = unstable_cache(
-  async () => getAllTamilStations(),
-  ["tamil-stations-all"],
-  { revalidate: 3600 },
-);
-
+// The home page searches on the device now; this stays for older open tabs.
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const query = (searchParams.get("q") ?? "").trim();
@@ -20,10 +14,10 @@ export async function GET(request: Request) {
   }
 
   try {
-    const stations = await getCachedAllTamilStations();
-    const matches = stations
-      .filter((station) => stationMatchesQuery(station, query))
-      .sort((a, b) => b.clickcount - a.clickcount);
+    const stations = await getAllTamilStations();
+    const matches = stations.filter((station) =>
+      stationMatchesQuery(station, query),
+    );
 
     return NextResponse.json(
       { stations: matches },
