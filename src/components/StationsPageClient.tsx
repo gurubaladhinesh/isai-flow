@@ -92,7 +92,7 @@ export function StationsPageClient({
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ visibleCount, query, filterId });
-  const { favoriteStations, playStation } = usePlayer();
+  const { favoriteStations, playRandom } = usePlayer();
 
   const trimmedQuery = query.trim();
 
@@ -258,9 +258,7 @@ export function StationsPageClient({
 
   const handleSurprise = () => {
     const pool = filteredStations.length > 0 ? filteredStations : stations;
-    if (pool.length === 0) return;
-    const pick = pool[Math.floor(Math.random() * pool.length)];
-    playStation(pick, pool);
+    playRandom(pool);
   };
 
   const resultsLabel = `${filteredStations.length} station${filteredStations.length === 1 ? "" : "s"}`;

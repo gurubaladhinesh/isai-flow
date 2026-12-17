@@ -36,6 +36,8 @@ interface PlayerContextValue {
   sleepEndsAt: number | null;
   /** Plays `station`. `queue` is the list next/previous move through. */
   playStation: (station: Station, queue?: Station[]) => void;
+  /** Plays a random station from `pool`, moving on if one fails. */
+  playRandom: (pool: Station[]) => void;
   togglePlay: () => void;
   playNext: () => void;
   playPrevious: () => void;
@@ -58,6 +60,8 @@ const CONNECT_TIMEOUT_MS = 20_000;
 // A stream that refuses a connection often accepts the next one, so each
 // link is tried a second time after this pause (unless one timed out).
 const RETRY_DELAY_MS = 1_500;
+// How many random stations "Surprise me" tries before showing an error.
+const RANDOM_TRIES = 3;
 
 function prefersNativeHls(audio: HTMLAudioElement) {
   if (!audio.canPlayType("application/vnd.apple.mpegurl")) return false;
@@ -149,6 +153,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const sessionRef = useRef(0);
   const failedSessionRef = useRef(-1);
   const timedOutRef = useRef(false);
+  // Set while a random pick is playing: failures move on to another one.
+  const randomRef = useRef<{ pool: Station[]; tried: Set<string> } | null>(
+    null,
+  );
+  const startRandomRef = useRef<() => boolean>(() => false);
   const attemptRef = useRef(0);
   const ignorePauseRef = useRef(false);
   const isPlayingRef = useRef(false);
@@ -279,7 +288,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           ? candidates[attempt % candidates.length]
           : undefined;
       if (!src) {
-        // Every stream URL failed.
+        // Every stream URL failed. A random pick quietly moves on instead.
+        if (randomRef.current && startRandomRef.current()) return;
         attemptRef.current = 0;
         ignorePauseRef.current = false;
         audio.pause();
@@ -389,7 +399,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     setIsBuffering(false);
   }, [clearConnectTimer, setIsPlaying]);
 
-  const playStation = useCallback(
+  const startStation = useCallback(
     (station: Station, queue?: Station[]) => {
       if (queue && queue.length > 0) {
         queueRef.current = queue;
@@ -423,9 +433,52 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     [loadStream, setIsPlaying],
   );
 
+  const playStation = useCallback(
+    (station: Station, queue?: Station[]) => {
+      randomRef.current = null;
+      startStation(station, queue);
+    },
+    [startStation],
+  );
+
+  const startRandom = useCallback(() => {
+    const random = randomRef.current;
+    if (!random || random.tried.size >= RANDOM_TRIES) return false;
+    const untried = random.pool.filter(
+      (item) =>
+        !random.tried.has(item.stationuuid) &&
+        item.stationuuid !== currentStationRef.current?.stationuuid,
+    );
+    // Prefer stations a secure page can play; http-only links usually fail.
+    const playable = untried.filter((item) => !isInsecureOnly(item));
+    const choices = playable.length > 0 ? playable : untried;
+    if (choices.length === 0) return false;
+    const pick = choices[Math.floor(Math.random() * choices.length)];
+    random.tried.add(pick.stationuuid);
+    startStation(pick, random.pool);
+    return true;
+  }, [startStation]);
+
+  useEffect(() => {
+    startRandomRef.current = startRandom;
+  }, [startRandom]);
+
+  const playRandom = useCallback(
+    (pool: Station[]) => {
+      if (pool.length === 0) return;
+      randomRef.current = { pool, tried: new Set() };
+      if (!startRandom()) {
+        randomRef.current = null;
+        startStation(pool[0], pool);
+      }
+    },
+    [startRandom, startStation],
+  );
+
   const togglePlay = useCallback(() => {
     const station = currentStationRef.current;
     if (!station) return;
+    randomRef.current = null;
 
     if (isPlayingRef.current) {
       stopPlayback();
@@ -577,6 +630,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const handlePlaying = useCallback(() => {
     clearConnectTimer();
+    randomRef.current = null;
     ignorePauseRef.current = false;
     setIsBuffering(false);
     setIsPlaying(true);
@@ -626,6 +680,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       queueLength,
       sleepEndsAt,
       playStation,
+      playRandom,
       togglePlay,
       playNext,
       playPrevious,
@@ -645,6 +700,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       queueLength,
       sleepEndsAt,
       playStation,
+      playRandom,
       togglePlay,
       playNext,
       playPrevious,
