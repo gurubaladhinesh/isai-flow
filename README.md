@@ -51,3 +51,16 @@ npm run dev
 Then open `http://localhost:3000` in your browser.
 
 Optional settings are listed in `.env.example` (Google Analytics and Search Console).
+
+## Tests
+
+```bash
+npm test            # run once
+npm run test:watch  # re-run on save
+```
+
+Tests use [Vitest](https://vitest.dev/) with jsdom. The player tests
+(`src/context/PlayerContext.test.tsx`) drive a fake `<audio>` element and
+fake timers, so they cover link fallback, retries, timeouts, HLS, Surprise
+me, the sleep timer and lock-screen controls without any network access.
+CI runs them on every push and pull request.
