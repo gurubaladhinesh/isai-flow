@@ -1,0 +1,741 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { useEffect } from "react";
+import { PlayerProvider, usePlayer } from "@/src/context/PlayerContext";
+import { makeStation } from "@/src/test/stations";
+import type { Station } from "@/src/lib/station";
+
+// ---- Module mocks ---------------------------------------------------------
+
+const mocks = vi.hoisted(() => ({
+  reportStationPlay: vi.fn(() => Promise.resolve()),
+  hlsInstances: [] as Array<{
+    src: string | null;
+    handlers: Map<string, Array<(event: string, data: unknown) => void>>;
+    emit: (event: string, data?: unknown) => void;
+    startLoad: ReturnType<typeof vi.fn>;
+    recoverMediaError: ReturnType<typeof vi.fn>;
+    destroy: ReturnType<typeof vi.fn>;
+  }>,
+}));
+
+vi.mock("@/src/lib/radio-browser-hosts", () => ({
+  reportStationPlay: mocks.reportStationPlay,
+}));
+
+vi.mock("hls.js", () => {
+  class FakeHls {
+    static Events = {
+      ERROR: "hlsError",
+      MANIFEST_PARSED: "hlsManifestParsed",
+    };
+    static ErrorTypes = {
+      NETWORK_ERROR: "networkError",
+      MEDIA_ERROR: "mediaError",
+    };
+    static isSupported() {
+      return true;
+    }
+    src: string | null = null;
+    handlers = new Map<string, Array<(event: string, data: unknown) => void>>();
+    startLoad = vi.fn();
+    recoverMediaError = vi.fn();
+    destroy = vi.fn();
+    constructor() {
+      mocks.hlsInstances.push(this);
+    }
+    on(event: string, handler: (event: string, data: unknown) => void) {
+      this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
+    }
+    once(event: string, handler: (event: string, data: unknown) => void) {
+      const wrapped = (e: string, data: unknown) => {
+        this.handlers.set(
+          event,
+          (this.handlers.get(event) ?? []).filter((h) => h !== wrapped),
+        );
+        handler(e, data);
+      };
+      this.on(event, wrapped);
+    }
+    emit(event: string, data: unknown = {}) {
+      for (const handler of [...(this.handlers.get(event) ?? [])]) {
+        handler(event, data);
+      }
+    }
+    loadSource(src: string) {
+      this.src = src;
+    }
+    attachMedia() {}
+  }
+  return { default: FakeHls };
+});
+
+// ---- Fake <audio> -----------------------------------------------------------
+
+/**
+ * What the next audio.play() call does: "start" resolves (the stream is
+ * accepted but only counts as live once a "playing" event fires), an error
+ * name rejects with that DOMException.
+ */
+type PlayOutcome = "start" | "NotSupportedError" | "NotAllowedError";
+
+let playOutcomes: PlayOutcome[] = [];
+let defaultOutcome: PlayOutcome = "start";
+/** The src of each audio.play() call, in order. */
+let playedSources: string[] = [];
+let pauseCount = 0;
+
+function installFakeAudio() {
+  playOutcomes = [];
+  defaultOutcome = "start";
+  playedSources = [];
+  pauseCount = 0;
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    playedSources.push(this.getAttribute("src") ?? "(hls)");
+    const outcome = playOutcomes.shift() ?? defaultOutcome;
+    if (outcome === "start") return Promise.resolve();
+    return Promise.reject(new DOMException("fake", outcome));
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {
+    pauseCount += 1;
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+}
+
+// ---- Fake Media Session (lock screen) ---------------------------------------
+
+const mediaHandlers = new Map<string, MediaSessionActionHandler | null>();
+const fakeMediaSession = {
+  metadata: null as unknown,
+  playbackState: "none" as MediaSessionPlaybackState,
+  setActionHandler(action: string, handler: MediaSessionActionHandler | null) {
+    mediaHandlers.set(action, handler);
+  },
+};
+
+class FakeMediaMetadata {
+  constructor(public init: MediaMetadataInit) {}
+}
+
+// ---- Harness ---------------------------------------------------------------
+
+let player: ReturnType<typeof usePlayer>;
+
+/** Exposes the latest player value to the test after every commit. */
+function Probe() {
+  const value = usePlayer();
+  useEffect(() => {
+    player = value;
+  });
+  return null;
+}
+
+function setup() {
+  render(
+    <PlayerProvider>
+      <Probe />
+    </PlayerProvider>,
+  );
+  const audio = document.querySelector("audio");
+  if (!audio) throw new Error("audio element missing");
+  return { audio };
+}
+
+/** Advances fake time and lets promises and React updates settle. */
+async function advance(ms = 0) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+async function fire(audio: HTMLAudioElement, type: string) {
+  await act(async () => {
+    audio.dispatchEvent(new Event(type));
+  });
+}
+
+async function play(station: Station, queue?: Station[]) {
+  act(() => player.playStation(station, queue));
+  await advance();
+}
+
+function twoLinkStation(overrides: Partial<Station> = {}) {
+  return makeStation({
+    url_resolved: "https://a.example/live",
+    url: "https://b.example/live",
+    ...overrides,
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  installFakeAudio();
+  mocks.reportStationPlay.mockClear();
+  mocks.hlsInstances.length = 0;
+  mediaHandlers.clear();
+  fakeMediaSession.metadata = null;
+  fakeMediaSession.playbackState = "none";
+  Object.defineProperty(navigator, "mediaSession", {
+    value: fakeMediaSession,
+    configurable: true,
+  });
+  vi.stubGlobal("MediaMetadata", FakeMediaMetadata);
+  // Failed attempts are logged on purpose; keep test output readable.
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+// ---- Tests -----------------------------------------------------------------
+
+describe("starting a station", () => {
+  it("connects to the first link and goes live on the playing event", async () => {
+    const { audio } = setup();
+    const station = twoLinkStation();
+
+    await play(station);
+
+    expect(playedSources).toEqual(["https://a.example/live"]);
+    expect(player.currentStation?.stationuuid).toBe(station.stationuuid);
+    expect(player.isPlaying).toBe(true);
+    expect(player.isBuffering).toBe(true);
+
+    await fire(audio, "playing");
+
+    expect(player.isBuffering).toBe(false);
+    expect(player.isPlaying).toBe(true);
+    expect(player.errorMessage).toBeNull();
+  });
+
+  it("saves the station to Recent, newest first, without duplicates", async () => {
+    setup();
+    const first = makeStation();
+    const second = makeStation();
+
+    await play(first);
+    await play(second);
+    await play(first);
+
+    expect(player.recentStations.map((s) => s.stationuuid)).toEqual([
+      first.stationuuid,
+      second.stationuuid,
+    ]);
+  });
+
+  it("reports a play to Radio Browser once per station per visit", async () => {
+    const { audio } = setup();
+    const station = makeStation();
+
+    await play(station);
+    await fire(audio, "playing");
+    await fire(audio, "playing");
+
+    expect(mocks.reportStationPlay).toHaveBeenCalledTimes(1);
+    expect(mocks.reportStationPlay).toHaveBeenCalledWith(station.stationuuid);
+  });
+
+  it("asks for https when a station lists a plain-http link", async () => {
+    setup();
+    await play(
+      makeStation({ url_resolved: "http://a.example/live", url: "" }),
+    );
+    expect(playedSources).toEqual(["https://a.example/live"]);
+  });
+
+  it("does not restart a station that is already playing", async () => {
+    setup();
+    const station = makeStation();
+    await play(station);
+    await play(station);
+    expect(playedSources).toHaveLength(1);
+  });
+});
+
+describe("when a stream fails", () => {
+  it("tries every link, waits, tries them all once more, then explains", async () => {
+    setup();
+    defaultOutcome = "NotSupportedError";
+
+    await play(twoLinkStation());
+
+    // Both links fail fast, then the player pauses before a second round.
+    expect(playedSources).toEqual([
+      "https://a.example/live",
+      "https://b.example/live",
+    ]);
+    expect(player.errorMessage).toBeNull();
+
+    await advance(1_499);
+    expect(playedSources).toHaveLength(2);
+
+    await advance(1);
+    expect(playedSources).toEqual([
+      "https://a.example/live",
+      "https://b.example/live",
+      "https://a.example/live",
+      "https://b.example/live",
+    ]);
+    expect(player.isPlaying).toBe(false);
+    expect(player.isBuffering).toBe(false);
+    expect(player.errorMessage).toMatch(/isn’t responding/);
+    expect(screen.getByRole("alert").textContent).toMatch(/isn’t responding/);
+  });
+
+  it("recovers when a link works on the second round", async () => {
+    const { audio } = setup();
+    playOutcomes = ["NotSupportedError", "NotSupportedError", "start"];
+
+    await play(twoLinkStation());
+    await advance(1_500);
+    await fire(audio, "playing");
+
+    expect(playedSources).toHaveLength(3);
+    expect(player.isPlaying).toBe(true);
+    expect(player.errorMessage).toBeNull();
+  });
+
+  it("treats a media error event like a failed link", async () => {
+    const { audio } = setup();
+
+    await play(twoLinkStation());
+    await fire(audio, "error");
+
+    expect(playedSources).toEqual([
+      "https://a.example/live",
+      "https://b.example/live",
+    ]);
+  });
+
+  it("gives up on a silent link after 20 seconds without a second round", async () => {
+    setup();
+
+    await play(twoLinkStation());
+    await advance(19_999);
+    expect(playedSources).toHaveLength(1);
+
+    await advance(1);
+    expect(playedSources).toEqual([
+      "https://a.example/live",
+      "https://b.example/live",
+    ]);
+
+    await advance(20_000);
+    expect(playedSources).toHaveLength(2);
+    expect(player.isPlaying).toBe(false);
+    expect(player.errorMessage).toMatch(/isn’t responding/);
+  });
+
+  it("explains http-only stations and links to the raw stream", async () => {
+    setup();
+    defaultOutcome = "NotSupportedError";
+
+    await play(
+      makeStation({
+        url_resolved: "http://only-http.example/live",
+        url: "http://only-http.example/live",
+      }),
+    );
+    await advance(1_500);
+
+    expect(player.errorMessage).toMatch(/plain http link/);
+    const link = screen.getByRole("link", {
+      name: "Open the stream in a new tab",
+    });
+    expect(link.getAttribute("href")).toBe("http://only-http.example/live");
+  });
+
+  it("clears the error once another station is chosen", async () => {
+    setup();
+    defaultOutcome = "NotSupportedError";
+    await play(makeStation());
+    await advance(1_500);
+    expect(player.errorMessage).not.toBeNull();
+
+    defaultOutcome = "start";
+    await play(makeStation());
+    expect(player.errorMessage).toBeNull();
+  });
+
+  it("waits for a tap, without an error, when autoplay is blocked", async () => {
+    setup();
+    playOutcomes = ["NotAllowedError"];
+
+    await play(twoLinkStation());
+
+    expect(playedSources).toHaveLength(1);
+    expect(player.isPlaying).toBe(false);
+    expect(player.isBuffering).toBe(false);
+    expect(player.errorMessage).toBeNull();
+  });
+});
+
+describe("pause and resume", () => {
+  it("pauses, then reconnects so a live stream resumes at now", async () => {
+    const { audio } = setup();
+    await play(makeStation({ url_resolved: "https://live.example/x" }));
+    await fire(audio, "playing");
+
+    act(() => player.togglePlay());
+    expect(player.isPlaying).toBe(false);
+    expect(pauseCount).toBeGreaterThan(0);
+
+    act(() => player.togglePlay());
+    await advance();
+    expect(player.isPlaying).toBe(true);
+    expect(playedSources).toEqual([
+      "https://live.example/x",
+      "https://live.example/x",
+    ]);
+  });
+
+  it("ignores pause events caused by switching streams", async () => {
+    const { audio } = setup();
+    await play(makeStation());
+
+    await fire(audio, "pause");
+    expect(player.isPlaying).toBe(true);
+  });
+
+  it("follows a real pause from outside the page, like a phone call", async () => {
+    const { audio } = setup();
+    await play(makeStation());
+    await fire(audio, "playing");
+
+    await fire(audio, "pause");
+    expect(player.isPlaying).toBe(false);
+  });
+
+  it("toggles with the Space key, except while typing or on a button", async () => {
+    const { audio } = setup();
+    await play(makeStation());
+    await fire(audio, "playing");
+
+    fireEvent.keyDown(window, { code: "Space" });
+    expect(player.isPlaying).toBe(false);
+
+    const input = document.createElement("input");
+    const button = document.createElement("button");
+    document.body.append(input, button);
+    fireEvent.keyDown(input, { code: "Space" });
+    fireEvent.keyDown(button, { code: "Space" });
+    expect(player.isPlaying).toBe(false);
+    input.remove();
+    button.remove();
+  });
+});
+
+describe("next and previous", () => {
+  it("moves through the queue and wraps around", async () => {
+    setup();
+    const [a, b, c] = [makeStation(), makeStation(), makeStation()];
+    await play(a, [a, b, c]);
+    expect(player.queueLength).toBe(3);
+
+    act(() => player.playNext());
+    expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+
+    act(() => player.playPrevious());
+    act(() => player.playPrevious());
+    expect(player.currentStation?.stationuuid).toBe(c.stationuuid);
+
+    act(() => player.playNext());
+    expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+  });
+
+  it("does nothing with a single station", async () => {
+    setup();
+    const only = makeStation();
+    await play(only);
+    act(() => player.playNext());
+    expect(player.currentStation?.stationuuid).toBe(only.stationuuid);
+    expect(playedSources).toHaveLength(1);
+  });
+});
+
+describe("Surprise me", () => {
+  it("prefers stations a secure page can play", async () => {
+    setup();
+    const httpOnly = makeStation({
+      url: "http://x.example/live",
+      url_resolved: "http://x.example/live",
+    });
+    const secure = makeStation();
+
+    act(() => player.playRandom([httpOnly, secure]));
+    await advance();
+
+    expect(player.currentStation?.stationuuid).toBe(secure.stationuuid);
+  });
+
+  it("moves on to another pick after 8 silent seconds", async () => {
+    setup();
+    const pool = [makeStation(), makeStation(), makeStation(), makeStation()];
+
+    act(() => player.playRandom(pool));
+    await advance();
+    const first = player.currentStation?.stationuuid;
+
+    await advance(8_000);
+    expect(player.currentStation?.stationuuid).not.toBe(first);
+    expect(player.isPlaying).toBe(true);
+  });
+
+  it("tries three different stations before showing an error", async () => {
+    setup();
+    defaultOutcome = "NotSupportedError";
+    const pool = Array.from({ length: 6 }, () => makeStation());
+
+    act(() => player.playRandom(pool));
+    await advance(10_000);
+
+    const tried = new Set(
+      playedSources.map(
+        (src) => pool.find((s) => s.url_resolved === src)?.stationuuid,
+      ),
+    );
+    expect(tried.size).toBe(3);
+    expect(player.isPlaying).toBe(false);
+    expect(player.errorMessage).not.toBeNull();
+  });
+
+  it("stops moving on once a pick starts playing", async () => {
+    const { audio } = setup();
+    const pool = [makeStation(), makeStation(), makeStation()];
+
+    act(() => player.playRandom(pool));
+    await advance();
+    await fire(audio, "playing");
+    const playing = player.currentStation?.stationuuid;
+
+    await advance(60_000);
+    expect(player.currentStation?.stationuuid).toBe(playing);
+    expect(playedSources).toHaveLength(1);
+  });
+});
+
+describe("HLS streams", () => {
+  function hlsStation() {
+    return makeStation({
+      url_resolved: "https://hls.example/live.m3u8",
+      url: "https://hls.example/backup.m3u8",
+    });
+  }
+
+  async function startHls() {
+    act(() => player.playStation(hlsStation()));
+    await advance();
+    await vi.dynamicImportSettled();
+    await advance();
+  }
+
+  it("plays through hls.js once the playlist is parsed", async () => {
+    setup();
+    await startHls();
+
+    const [hls] = mocks.hlsInstances;
+    expect(hls.src).toBe("https://hls.example/live.m3u8");
+    expect(playedSources).toHaveLength(0);
+
+    await act(async () => hls.emit("hlsManifestParsed"));
+    await advance();
+    expect(playedSources).toHaveLength(1);
+  });
+
+  it("recovers once from a fatal network error, then moves to the next link", async () => {
+    setup();
+    await startHls();
+    const [first] = mocks.hlsInstances;
+    await act(async () => first.emit("hlsManifestParsed"));
+    await advance();
+
+    const fatal = { fatal: true, type: "networkError", details: "fragLoadError" };
+    await act(async () => first.emit("hlsError", fatal));
+    expect(first.startLoad).toHaveBeenCalledTimes(1);
+    expect(mocks.hlsInstances).toHaveLength(1);
+
+    await act(async () => first.emit("hlsError", fatal));
+    await advance();
+    await vi.dynamicImportSettled();
+    await advance();
+
+    expect(first.destroy).toHaveBeenCalled();
+    expect(mocks.hlsInstances).toHaveLength(2);
+    expect(mocks.hlsInstances[1].src).toBe("https://hls.example/backup.m3u8");
+  });
+
+  it("ignores non-fatal hls.js errors", async () => {
+    setup();
+    await startHls();
+    const [hls] = mocks.hlsInstances;
+    await act(async () =>
+      hls.emit("hlsError", { fatal: false, type: "networkError" }),
+    );
+    expect(mocks.hlsInstances).toHaveLength(1);
+    expect(hls.destroy).not.toHaveBeenCalled();
+  });
+});
+
+describe("sleep timer", () => {
+  it("stops the radio when time is up", async () => {
+    const { audio } = setup();
+    await play(makeStation());
+    await fire(audio, "playing");
+
+    act(() => player.setSleepTimer(15));
+    expect(player.sleepEndsAt).not.toBeNull();
+
+    await advance(15 * 60_000 - 1);
+    expect(player.isPlaying).toBe(true);
+
+    await advance(1);
+    expect(player.isPlaying).toBe(false);
+    expect(player.sleepEndsAt).toBeNull();
+  });
+
+  it("can be turned off", async () => {
+    const { audio } = setup();
+    await play(makeStation());
+    await fire(audio, "playing");
+
+    act(() => player.setSleepTimer(15));
+    act(() => player.setSleepTimer(null));
+    await advance(30 * 60_000);
+    expect(player.isPlaying).toBe(true);
+  });
+});
+
+describe("lock screen and headphone controls", () => {
+  it("shows the station and reflects play/pause", async () => {
+    const { audio } = setup();
+    await play(makeStation({ name: "suryan-fm-93-5", state: "Chennai" }));
+    await fire(audio, "playing");
+
+    const metadata = fakeMediaSession.metadata as FakeMediaMetadata;
+    expect(metadata.init.title).toBe("Suryan FM 93.5");
+    expect(metadata.init.artist).toBe("Live · Chennai");
+    expect(fakeMediaSession.playbackState).toBe("playing");
+
+    await act(async () => mediaHandlers.get("pause")?.({ action: "pause" }));
+    expect(player.isPlaying).toBe(false);
+    expect(fakeMediaSession.playbackState).toBe("paused");
+
+    await act(async () => mediaHandlers.get("play")?.({ action: "play" }));
+    expect(player.isPlaying).toBe(true);
+  });
+
+  it("skips stations from the lock screen", async () => {
+    setup();
+    const [a, b] = [makeStation(), makeStation()];
+    await play(a, [a, b]);
+
+    await act(async () =>
+      mediaHandlers.get("nexttrack")?.({ action: "nexttrack" }),
+    );
+    expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+
+    await act(async () =>
+      mediaHandlers.get("previoustrack")?.({ action: "previoustrack" }),
+    );
+    expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+  });
+});
+
+describe("volume", () => {
+  it("applies, clamps and remembers the volume", async () => {
+    const { audio } = setup();
+
+    act(() => player.setVolume(0.3));
+    expect(audio.volume).toBeCloseTo(0.3);
+    expect(localStorage.getItem("isai-flow-volume")).toBe("0.3");
+
+    act(() => player.setVolume(5));
+    expect(player.volume).toBe(1);
+  });
+});
+
+describe("favorites and history", () => {
+  it("adds a favorite, and Undo restores one that was removed", async () => {
+    setup();
+    const [a, b] = [makeStation(), makeStation()];
+
+    act(() => player.toggleFavorite(a));
+    act(() => player.toggleFavorite(b));
+    expect(player.favoriteStations.map((s) => s.stationuuid)).toEqual([
+      b.stationuuid,
+      a.stationuuid,
+    ]);
+    expect(screen.getByRole("status").textContent).toMatch(/Added/);
+
+    act(() => player.toggleFavorite(a));
+    expect(player.isFavorite(a.stationuuid)).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(player.favoriteStations.map((s) => s.stationuuid)).toEqual([
+      b.stationuuid,
+      a.stationuuid,
+    ]);
+  });
+
+  it("never drops a favorite silently when the list is full", async () => {
+    const full = Array.from({ length: 100 }, () => makeStation());
+    localStorage.setItem("isai-flow-favorites", JSON.stringify(full));
+    setup();
+
+    act(() => player.toggleFavorite(makeStation()));
+
+    expect(player.favoriteStations).toHaveLength(100);
+    expect(player.favoriteStations[99].stationuuid).toBe(
+      full[99].stationuuid,
+    );
+    expect(screen.getByRole("status").textContent).toMatch(/up to 100/);
+  });
+
+  it("clears history, and Undo brings it back", async () => {
+    setup();
+    await play(makeStation());
+    await play(makeStation());
+
+    act(() => player.clearRecent());
+    expect(player.recentStations).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(player.recentStations).toHaveLength(2);
+  });
+
+  it("hides notices after a few seconds", async () => {
+    setup();
+    act(() => player.toggleFavorite(makeStation()));
+    expect(screen.queryByRole("status")).not.toBeNull();
+
+    await advance(5_000);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("ignores corrupt saved data instead of crashing", () => {
+    localStorage.setItem("isai-flow-favorites", "{not json");
+    localStorage.setItem("isai-flow-recent", JSON.stringify([{ bad: true }]));
+    setup();
+    expect(player.favoriteStations).toEqual([]);
+    expect(player.recentStations).toEqual([]);
+  });
+});

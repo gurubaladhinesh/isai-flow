@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import {
+  getStationDisplayName,
+  getStationPlace,
+  isStationLike,
+  normalizeText,
+  parseStationTags,
+  toStation,
+} from "@/src/lib/station";
+
+describe("toStation", () => {
+  it("keeps only the fields the app uses and fixes their types", () => {
+    const station = toStation({
+      stationuuid: "abc",
+      name: "  Hello FM ",
+      bitrate: "128" as unknown as number,
+      clickcount: "not a number" as unknown as number,
+      // Older saved records carried extra Radio Browser fields.
+      ...({ votes: 12, geo_lat: 1.2 } as object),
+    });
+    expect(station.name).toBe("Hello FM");
+    expect(station.bitrate).toBe(128);
+    expect(station.clickcount).toBe(0);
+    expect(station.url).toBe("");
+    expect(station).not.toHaveProperty("votes");
+  });
+});
+
+describe("isStationLike", () => {
+  it("accepts records with an id and a name", () => {
+    expect(isStationLike({ stationuuid: "a", name: "b" })).toBe(true);
+    expect(isStationLike({ stationuuid: "a" })).toBe(false);
+    expect(isStationLike(null)).toBe(false);
+    expect(isStationLike("station")).toBe(false);
+  });
+});
+
+describe("getStationDisplayName", () => {
+  it("turns slug-like names into titles", () => {
+    expect(getStationDisplayName("90s-tamil-melodies")).toBe(
+      "90s Tamil Melodies",
+    );
+    expect(getStationDisplayName("Aanmeega_Sudar")).toBe("Aanmeega Sudar");
+    expect(getStationDisplayName("suryan-fm-93-5")).toBe("Suryan FM 93.5");
+  });
+
+  it("leaves names that already have spaces alone", () => {
+    expect(getStationDisplayName("Kalai Fm-TAMIL extra")).toBe(
+      "Kalai Fm-TAMIL extra",
+    );
+    expect(getStationDisplayName("   ")).toBe("Untitled Station");
+  });
+});
+
+describe("small helpers", () => {
+  it("splits tags", () => {
+    expect(parseStationTags({ tags: "film, fm ,,news" })).toEqual([
+      "film",
+      "fm",
+      "news",
+    ]);
+    expect(parseStationTags({ tags: "" })).toEqual([]);
+  });
+
+  it("prefers state, then country, for the place label", () => {
+    expect(getStationPlace({ state: "Chennai", country: "India" })).toBe(
+      "Chennai",
+    );
+    expect(getStationPlace({ state: "", country: "India" })).toBe("India");
+    expect(getStationPlace({ state: "", country: "" })).toBe("Tamil");
+  });
+
+  it("ignores accents when normalising", () => {
+    expect(normalizeText("Tamil Nādu")).toBe("tamil nadu");
+  });
+});
