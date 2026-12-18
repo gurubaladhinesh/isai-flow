@@ -46,7 +46,23 @@ interface PlayerContextValue {
   setSleepTimer: (minutes: number | null) => void;
   toggleFavorite: (station: Station) => void;
   isFavorite: (stationId: string) => boolean;
+  /** Empties listening history (with Undo). */
+  clearRecent: () => void;
+  /** Shows a short message above the player, optionally with one action. */
+  notify: (notice: NoticeOptions) => void;
 }
+
+export interface NoticeOptions {
+  message: string;
+  action?: { label: string; onClick: () => void };
+}
+
+interface Notice extends NoticeOptions {
+  id: number;
+}
+
+const NOTICE_MS = 5_000;
+const NOTICE_WITH_ACTION_MS = 8_000;
 
 const PlayerContext = createContext<PlayerContextValue | undefined>(undefined);
 
@@ -177,6 +193,22 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const [errorStreamUrl, setErrorStreamUrl] = useState<string | null>(null);
   const [queueLength, setQueueLength] = useState(0);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const noticeIdRef = useRef(0);
+
+  const notify = useCallback((options: NoticeOptions) => {
+    noticeIdRef.current += 1;
+    setNotice({ ...options, id: noticeIdRef.current });
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timeoutId = window.setTimeout(
+      () => setNotice((current) => (current?.id === notice.id ? null : current)),
+      notice.action ? NOTICE_WITH_ACTION_MS : NOTICE_MS,
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [notice]);
 
   const setIsPlaying = useCallback((value: boolean) => {
     isPlayingRef.current = value;
@@ -548,18 +580,60 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const toggleFavorite = useCallback(
     (station: Station) => {
-      const exists = favoriteStations.some(
+      const name = getStationDisplayName(station.name);
+      const index = favoriteStations.findIndex(
         (s) => s.stationuuid === station.stationuuid,
       );
-      writeStations(
-        FAVORITES_KEY,
-        exists
-          ? favoriteStations.filter((s) => s.stationuuid !== station.stationuuid)
-          : [station, ...favoriteStations].slice(0, FAVORITES_LIMIT),
-      );
+      if (index !== -1) {
+        writeStations(
+          FAVORITES_KEY,
+          favoriteStations.filter((s) => s.stationuuid !== station.stationuuid),
+        );
+        notify({
+          message: `Removed ${name} from favorites`,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              const latest = parseStations(
+                readRaw(FAVORITES_KEY),
+                FAVORITES_LIMIT,
+              );
+              if (latest.some((s) => s.stationuuid === station.stationuuid)) {
+                return;
+              }
+              const restored = [...latest];
+              restored.splice(Math.min(index, restored.length), 0, station);
+              writeStations(FAVORITES_KEY, restored.slice(0, FAVORITES_LIMIT));
+            },
+          },
+        });
+        return;
+      }
+      if (favoriteStations.length >= FAVORITES_LIMIT) {
+        // Never drop an older favorite silently.
+        notify({
+          message: `You can keep up to ${FAVORITES_LIMIT} favorites. Remove one to add ${name}.`,
+        });
+        return;
+      }
+      writeStations(FAVORITES_KEY, [station, ...favoriteStations]);
+      notify({ message: `Added ${name} to favorites` });
     },
-    [favoriteStations],
+    [favoriteStations, notify],
   );
+
+  const clearRecent = useCallback(() => {
+    const previous = parseStations(readRaw(RECENT_KEY), RECENT_LIMIT);
+    if (previous.length === 0) return;
+    writeStations(RECENT_KEY, []);
+    notify({
+      message: "Listening history cleared",
+      action: {
+        label: "Undo",
+        onClick: () => writeStations(RECENT_KEY, previous),
+      },
+    });
+  }, [notify]);
 
   const isFavorite = useCallback(
     (stationId: string) =>
@@ -712,6 +786,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setSleepTimer,
       toggleFavorite,
       isFavorite,
+      clearRecent,
+      notify,
     }),
     [
       currentStation,
@@ -732,6 +808,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setSleepTimer,
       toggleFavorite,
       isFavorite,
+      clearRecent,
+      notify,
     ],
   );
 
@@ -770,6 +848,35 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
               Open the stream in a new tab
             </a>
           ) : null}
+        </div>
+      ) : notice ? (
+        <div
+          key={notice.id}
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-4 bottom-28 z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-xl border border-[var(--border)] bg-[#121a17]/95 px-4 py-3 text-sm text-[var(--text)] shadow-lg backdrop-blur-md sm:bottom-32"
+        >
+          <span className="min-w-0 flex-1">{notice.message}</span>
+          {notice.action ? (
+            <button
+              type="button"
+              onClick={() => {
+                notice.action?.onClick();
+                setNotice(null);
+              }}
+              className="shrink-0 rounded-lg px-2 py-1 font-semibold text-[var(--accent-bright)] hover:bg-white/5"
+            >
+              {notice.action.label}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="-mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
+            aria-label="Dismiss"
+          >
+            ×
+          </button>
         </div>
       ) : null}
     </PlayerContext.Provider>

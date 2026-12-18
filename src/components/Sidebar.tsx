@@ -53,6 +53,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const {
     recentStations,
+    clearRecent,
     favoriteStations,
     playStation,
     currentStation,
@@ -167,6 +168,15 @@ export function Sidebar() {
         ) : (
           <span>Recent</span>
         )}
+        {recentStations.length > 0 ? (
+          <button
+            type="button"
+            onClick={clearRecent}
+            className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal hover:bg-white/5 hover:text-[var(--text)]"
+          >
+            Clear
+          </button>
+        ) : null}
       </div>
       <div className="scroll-fade-y mt-2 min-h-0 flex-1 space-y-0.5 pr-1">
         {recentStations.length === 0 ? (
