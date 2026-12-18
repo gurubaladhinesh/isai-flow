@@ -10,6 +10,7 @@ export function MobileNav() {
   const [open, setOpen] = useState(false);
   const {
     recentStations,
+    clearRecent,
     favoriteStations,
     playStation,
     currentStation,
@@ -120,6 +121,15 @@ export function MobileNav() {
             <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
               <Clock className="h-3.5 w-3.5" />
               Recent
+              {recentStations.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={clearRecent}
+                  className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal hover:bg-white/5 hover:text-[var(--text)]"
+                >
+                  Clear
+                </button>
+              ) : null}
             </div>
             <div className="scroll-fade-y min-h-0 flex-1 space-y-1">
               {recentStations.length === 0 ? (

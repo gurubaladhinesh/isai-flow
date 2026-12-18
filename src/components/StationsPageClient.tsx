@@ -100,6 +100,58 @@ export function StationsPageClient({
     stateRef.current = { visibleCount, query, filterId };
   }, [visibleCount, query, filterId]);
 
+  // Keep the search in the address (?q=) so it can be shared and survives
+  // Back. replaceState avoids a history entry per keystroke.
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const urlQueryRef = useRef(searchParams.get("q") ?? "");
+  useEffect(() => {
+    const trimmed = query.trim();
+    const timer = window.setTimeout(() => {
+      if (trimmed === urlQueryRef.current) return;
+      urlQueryRef.current = trimmed;
+      const url = new URL(window.location.href);
+      if (trimmed) {
+        url.searchParams.set("q", trimmed);
+      } else {
+        url.searchParams.delete("q");
+      }
+      window.history.replaceState(window.history.state, "", url.toString());
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  // Follow ?q= changes made elsewhere (e.g. a link to "/" while on this
+  // page), but not the ones written above.
+  useEffect(() => {
+    const urlQuery = searchParams.get("q") ?? "";
+    if (urlQuery === urlQueryRef.current) return;
+    urlQueryRef.current = urlQuery;
+    setQuery(urlQuery);
+    setVisibleCount(pageSize);
+  }, [searchParams, pageSize]);
+
+  // "/" focuses search, as on most media sites.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const filterOptions = useMemo<FilterOption[]>(() => {
     const genreOptions = GENRES.map((genre) => ({
       id: `genre:${genre.slug}`,
@@ -283,9 +335,16 @@ export function StationsPageClient({
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
             <input
+              ref={searchInputRef}
               type="search"
               value={query}
               onChange={(e) => handleQueryChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  handleQueryChange("");
+                }
+              }}
               placeholder="Search stations, cities, or tags…"
               className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-white/[0.04] py-3 pl-10 pr-11 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--accent)]/60 focus:bg-white/[0.06]"
               aria-label="Search stations"
@@ -299,7 +358,14 @@ export function StationsPageClient({
               >
                 <X className="h-4 w-4" />
               </button>
-            ) : null}
+            ) : (
+              <kbd
+                aria-hidden
+                className="pointer-events-none absolute right-3.5 top-1/2 hidden -translate-y-1/2 rounded-md border border-[var(--border)] px-1.5 py-0.5 font-sans text-[11px] text-[var(--muted)] sm:block"
+              >
+                /
+              </kbd>
+            )}
           </div>
           <button
             type="button"
