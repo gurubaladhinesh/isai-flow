@@ -39,30 +39,60 @@ async function radioBrowserFetch(path: string): Promise<Response> {
 
 export const ALL_TAMIL_STATIONS_LIMIT = 1000;
 
-async function fetchAllTamilStations(): Promise<Station[]> {
+async function searchStations(query: Record<string, string>) {
   const params = new URLSearchParams({
-    language: "tamil",
+    ...query,
     limit: String(ALL_TAMIL_STATIONS_LIMIT),
     offset: "0",
     order: "clickcount",
     hidebroken: "true",
     reverse: "true",
   });
-
   const response = await radioBrowserFetch(
     `/json/stations/search?${params.toString()}`,
   );
   if (!response.ok) {
     throw new Error(`Failed to fetch stations: ${response.status}`);
   }
+  return (await response.json()) as RawStation[];
+}
 
-  const data = (await response.json()) as RawStation[];
+const TAMIL_NAME = /tamil|தமிழ்/i;
+
+/**
+ * Stations found by tag or name rather than language. Some popular Tamil
+ * stations (Suryan FM, SLBC Tamil National Service) have no language set;
+ * a "tamil" tag alone is not enough when the station says it broadcasts
+ * in other languages (a Malayalam station tagged tamil, for example).
+ */
+function isLikelyTamil(station: Station) {
+  const language = station.language.toLowerCase().trim();
+  return (
+    language === "" ||
+    language.includes("tamil") ||
+    TAMIL_NAME.test(station.name)
+  );
+}
+
+async function fetchAllTamilStations(): Promise<Station[]> {
+  const byLanguage = await searchStations({ language: "tamil" });
+  // The extra searches only add stations: if one fails, keep the rest.
+  const extras = await Promise.allSettled([
+    searchStations({ tag: "tamil" }),
+    searchStations({ name: "tamil" }),
+    searchStations({ name: "தமிழ்" }),
+  ]);
+
   const uniqueById = new Map<string, Station>();
-  for (const raw of data) {
-    const station = toStation(raw);
+  const add = (station: Station) => {
     if (station.stationuuid && !uniqueById.has(station.stationuuid)) {
       uniqueById.set(station.stationuuid, station);
     }
+  };
+  byLanguage.map(toStation).forEach(add);
+  for (const result of extras) {
+    if (result.status !== "fulfilled") continue;
+    result.value.map(toStation).filter(isLikelyTamil).forEach(add);
   }
 
   return Array.from(uniqueById.values()).sort(
@@ -77,7 +107,7 @@ async function fetchAllTamilStations(): Promise<Station[]> {
  */
 export const getAllTamilStations = unstable_cache(
   fetchAllTamilStations,
-  ["tamil-stations-catalogue-v2"],
+  ["tamil-stations-catalogue-v3"],
   { revalidate: 3600 },
 );
 
@@ -92,26 +122,23 @@ export async function getTamilStations(
 
 /**
  * Fetches a single station by its UUID. Stations that are not in the Tamil
- * catalogue still resolve, so links shared earlier keep working.
+ * catalogue still resolve, so links shared earlier keep working. Returns
+ * null only when the directory says the station doesn't exist; a failed
+ * request throws, so a cached page isn't replaced by a "removed" one.
  */
 export async function getStationById(uuid: string): Promise<Station | null> {
   const catalogue = await getAllTamilStations().catch(() => [] as Station[]);
   const cached = catalogue.find((station) => station.stationuuid === uuid);
   if (cached) return cached;
 
-  try {
-    const response = await radioBrowserFetch(
-      `/json/stations/byuuid/${encodeURIComponent(uuid)}`,
-    );
-    if (!response.ok) {
-      console.error(`Failed to fetch station: ${response.status}`);
-      return null;
-    }
-
-    const data = (await response.json()) as RawStation[];
-    return data.length > 0 ? toStation(data[0]) : null;
-  } catch (error) {
-    console.error("Error fetching station:", error);
-    return null;
+  const response = await radioBrowserFetch(
+    `/json/stations/byuuid/${encodeURIComponent(uuid)}`,
+  );
+  if (response.status >= 400 && response.status < 500) return null;
+  if (!response.ok) {
+    throw new Error(`Failed to fetch station: ${response.status}`);
   }
+
+  const data = (await response.json()) as RawStation[];
+  return data.length > 0 ? toStation(data[0]) : null;
 }

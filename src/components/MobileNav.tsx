@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, Clock, Heart, Library, Menu, X } from "lucide-react";
+import { BookOpen, Clock, Heart, Library, Link2, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { getStationDisplayName } from "@/src/lib/station";
@@ -76,6 +76,15 @@ export function MobileNav() {
               >
                 <BookOpen className="h-4 w-4 text-[var(--accent-bright)]" />
                 Guides
+              </Link>
+              <Link
+                href="/tamil-fm-radio-stream-links"
+                prefetch={false}
+                onClick={() => setOpen(false)}
+                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-white/5"
+              >
+                <Link2 className="h-4 w-4 text-[var(--accent-bright)]" />
+                Stream links
               </Link>
             </nav>
 

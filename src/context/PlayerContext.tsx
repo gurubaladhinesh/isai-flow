@@ -18,6 +18,7 @@ import {
   toStation,
   type Station,
 } from "@/src/lib/station";
+import { stationEventParams, trackEvent } from "@/src/lib/analytics";
 import { getStreamCandidates, isHlsStream, isInsecureOnly } from "@/src/lib/stream";
 import { STATION_DEFAULT_ARTWORK } from "@/src/components/StationArtwork";
 import { reportStationPlay } from "@/src/lib/radio-browser-hosts";
@@ -172,6 +173,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const [isPlaying, setIsPlayingState] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // For http-only stations: the stream plays when opened in its own tab.
+  const [errorStreamUrl, setErrorStreamUrl] = useState<string | null>(null);
   const [queueLength, setQueueLength] = useState(0);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
 
@@ -213,9 +216,15 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   useEffect(() => {
     if (!errorMessage) return;
-    const timeoutId = window.setTimeout(() => setErrorMessage(null), 6000);
+    const timeoutId = window.setTimeout(
+      () => {
+        setErrorMessage(null);
+        setErrorStreamUrl(null);
+      },
+      errorStreamUrl ? 12000 : 6000,
+    );
     return () => window.clearTimeout(timeoutId);
-  }, [errorMessage]);
+  }, [errorMessage, errorStreamUrl]);
 
   const destroyHls = useCallback(() => {
     hlsRef.current?.destroy();
@@ -299,11 +308,17 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         audio.load();
         setIsPlaying(false);
         setIsBuffering(false);
-        setErrorMessage(
-          isInsecureOnly(station)
-            ? "This station only streams over an insecure link that browsers block. Try another station."
-            : "This station isn’t responding right now. Try another station.",
-        );
+        if (isInsecureOnly(station)) {
+          setErrorMessage(
+            "This station only streams over a plain http link, which browsers block inside secure sites.",
+          );
+          setErrorStreamUrl(station.url_resolved || station.url);
+        } else {
+          setErrorMessage(
+            "This station isn’t responding right now. Try another station.",
+          );
+          setErrorStreamUrl(null);
+        }
         return;
       }
 
@@ -423,6 +438,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setCurrentStation(station);
       setIsPlaying(true);
       setErrorMessage(null);
+      setErrorStreamUrl(null);
 
       const recent = readRecentStations().filter(
         (item) => item.stationuuid !== station.stationuuid,
@@ -489,6 +505,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
     setIsPlaying(true);
     setErrorMessage(null);
+    setErrorStreamUrl(null);
     // Reload so a live stream resumes at "now", not where it was paused.
     void loadStream(station, attemptRef.current);
   }, [loadStream, setIsPlaying, stopPlayback]);
@@ -632,6 +649,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const handlePlaying = useCallback(() => {
     clearConnectTimer();
+    const wasRandom = randomRef.current !== null;
     randomRef.current = null;
     ignorePauseRef.current = false;
     setIsBuffering(false);
@@ -642,6 +660,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     if (station && !reportedRef.current.has(station.stationuuid)) {
       reportedRef.current.add(station.stationuuid);
       void reportStationPlay(station.stationuuid);
+      trackEvent("station_play", {
+        ...stationEventParams(station),
+        source: wasRandom ? "surprise_me" : "direct",
+      });
     }
   }, [clearConnectTimer, setIsPlaying]);
 
@@ -731,6 +753,23 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           className="pointer-events-none fixed inset-x-4 bottom-28 z-[60] mx-auto max-w-sm rounded-xl border border-[var(--danger)]/40 bg-[#1a1210]/95 px-4 py-3 text-center text-sm text-[#f5d0c8] shadow-lg backdrop-blur-md sm:bottom-32"
         >
           {errorMessage}
+          {errorStreamUrl ? (
+            <a
+              href={errorStreamUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              onClick={() =>
+                currentStation &&
+                trackEvent("stream_open_new_tab", {
+                  ...stationEventParams(currentStation),
+                  place: "player",
+                })
+              }
+              className="pointer-events-auto mt-2 block font-semibold text-[var(--accent-bright)] underline underline-offset-2"
+            >
+              Open the stream in a new tab
+            </a>
+          ) : null}
         </div>
       ) : null}
     </PlayerContext.Provider>
