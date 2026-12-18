@@ -39,3 +39,17 @@ export function extractStationId(param: string): string {
   );
   return uuidMatch ? uuidMatch[1] : param;
 }
+/**
+ * The readable station name kept in a station URL after the UUID, e.g.
+ * "96144e01-...-c81-radio-mirchi" → "radio mirchi". Empty when there is none.
+ */
+export function extractStationSlugName(param: string): string {
+  const id = extractStationId(param);
+  let rest = param.slice(id.length);
+  try {
+    rest = decodeURIComponent(rest);
+  } catch {
+    // Keep the raw text if it isn't valid percent-encoding.
+  }
+  return rest.replace(/[-_]+/g, " ").trim();
+}

@@ -10,8 +10,16 @@ import { Breadcrumb } from "@/src/components/Breadcrumb";
 import { ShareButtons } from "@/src/components/ShareButtons";
 import { StationPlayControls } from "@/src/components/StationPlayControls";
 import { StationArtwork } from "@/src/components/StationArtwork";
+import { StreamLink } from "@/src/components/StreamLink";
+import { isInsecureOnly } from "@/src/lib/stream";
 import { StationGrid } from "@/src/components/StationGrid";
-import { extractStationId, getStationUrl } from "@/src/lib/slug";
+import {
+  extractStationId,
+  extractStationSlugName,
+  getStationUrl,
+} from "@/src/lib/slug";
+import { RemovedStation } from "@/src/components/RemovedStation";
+import { findSimilarStations } from "@/src/lib/similar-stations";
 import { getStationDisplayName, parseStationTags } from "@/src/lib/station";
 import {
   GENRES,
@@ -40,6 +48,16 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
+/** The station name from an old station URL, in title case, or "". */
+function removedStationName(param: string): string {
+  return extractStationSlugName(param)
+    .split(" ")
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ")
+    .slice(0, 80);
+}
+
 export async function generateStaticParams() {
   try {
     const stations = await getTamilStations({ limit: 100 });
@@ -58,9 +76,13 @@ export async function generateMetadata({ params }: PageProps) {
   const station = await getStationById(stationId);
 
   if (!station) {
+    const removedName = removedStationName(id);
     return {
-      title: `Station Not Found | ${SITE_NAME}`,
-      description: "The requested Tamil radio station could not be found.",
+      title: removedName
+        ? `${removedName} – No Longer Available | ${SITE_NAME}`
+        : `Station Not Found | ${SITE_NAME}`,
+      description: "This Tamil radio station is no longer listed. Find similar stations to listen to live.",
+      robots: { index: false, follow: true },
     };
   }
 
@@ -111,7 +133,17 @@ export default async function StationPage({ params }: PageProps) {
   const station = await getStationById(stationId);
 
   if (!station) {
-    notFound();
+    // An old link to a station that has left the directory: if the URL
+    // still names it, help the visitor find something similar.
+    const removedName = removedStationName(id);
+    if (!removedName) notFound();
+    const catalogue = await getAllTamilStations().catch(() => []);
+    return (
+      <RemovedStation
+        name={removedName}
+        suggestions={findSimilarStations(removedName, catalogue)}
+      />
+    );
   }
 
   const tags = parseStationTags(station);
@@ -137,6 +169,7 @@ export default async function StationPage({ params }: PageProps) {
   const stationPath = getStationUrl(station);
   const stationUrl = `${SITE_URL}${stationPath}`;
   const faqs = buildStationFaqs(station);
+  const insecureOnly = isInsecureOnly(station);
 
   const breadcrumbItems = [
     { label: "Home", href: "/" },
@@ -225,6 +258,20 @@ export default async function StationPage({ params }: PageProps) {
               station={station}
               queue={[station, ...relatedStations]}
             />
+            {insecureOnly ? (
+              <p className="max-w-xl rounded-2xl border border-[var(--warm)]/30 bg-[var(--warm-soft)] px-4 py-3 text-sm text-[var(--text)]">
+                This station only streams over a plain http link, which
+                browsers block inside secure sites like this one. If it
+                doesn&apos;t play here, use{" "}
+                <a
+                  href="#stream-link"
+                  className="font-semibold text-[var(--warm)] underline underline-offset-2"
+                >
+                  Open stream in a new tab
+                </a>{" "}
+                below.
+              </p>
+            ) : null}
             <ShareButtons title={displayName} url={stationUrl} />
           </div>
         </div>
@@ -298,6 +345,30 @@ export default async function StationPage({ params }: PageProps) {
           </div>
         ) : null}
       </section>
+
+      {station.url_resolved || station.url ? (
+        <section
+          id="stream-link"
+          className="scroll-mt-6 rounded-3xl border border-[var(--border)] bg-white/[0.02] p-5 sm:p-6"
+        >
+          <h2 className="font-display text-lg font-semibold text-[var(--text)]">
+            {displayName} stream URL
+          </h2>
+          <p className="mt-2 mb-4 text-sm text-[var(--muted)]">
+            The direct link to the live stream. Paste it into VLC, a car or
+            smart-speaker app, or any player that accepts a stream address.
+            Want every station at once?{" "}
+            <Link
+              href="/tamil-fm-radio-stream-links"
+              className="text-[var(--accent-bright)] underline underline-offset-2"
+            >
+              See all Tamil FM stream links
+            </Link>
+            .
+          </p>
+          <StreamLink station={station} />
+        </section>
+      ) : null}
 
       <section className="rounded-3xl border border-[var(--border)] bg-white/[0.02] p-5 sm:p-6">
         <h2 className="font-display text-lg font-semibold text-[var(--text)]">
