@@ -15,10 +15,78 @@ import {
 } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { getStationUrl } from "@/src/lib/slug";
-import { getStationDisplayName, getStationPlace } from "@/src/lib/station";
+import {
+  getStationDisplayName,
+  getStationPlace,
+  parseStationTags,
+  type Station,
+} from "@/src/lib/station";
 import { StationArtworkThumb } from "@/src/components/StationArtwork";
 
 const SLEEP_OPTIONS = [15, 30, 60, 90];
+
+function titleCase(value: string): string {
+  return value.replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
+}
+
+/** Brief station details shown when hovering (or tabbing to) the player's station. */
+function StationHoverCard({ station, id }: { station: Station; id: string }) {
+  const place = [station.state, station.country].filter(Boolean).join(", ");
+  const language = station.language
+    ? titleCase(station.language.split(",")[0].trim())
+    : null;
+  const quality = [
+    station.bitrate ? `${station.bitrate} kbps` : null,
+    station.codec && station.codec !== "UNKNOWN" ? station.codec : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const tags = parseStationTags(station).slice(0, 4);
+
+  return (
+    <div
+      id={id}
+      role="tooltip"
+      className="pointer-events-none invisible absolute bottom-full left-0 mb-4 w-72 max-w-[calc(100vw-1.5rem)] translate-y-1 rounded-2xl border border-[var(--border)] bg-[#121a17] p-4 opacity-0 shadow-2xl transition duration-150 [@media(hover:hover)]:group-hover/info:visible [@media(hover:hover)]:group-hover/info:translate-y-0 [@media(hover:hover)]:group-hover/info:opacity-100 [@media(hover:hover)]:group-hover/info:delay-300 group-has-[:focus-visible]/info:visible group-has-[:focus-visible]/info:translate-y-0 group-has-[:focus-visible]/info:opacity-100"
+    >
+      <p className="font-display text-sm font-semibold leading-snug text-[var(--text)]">
+        {getStationDisplayName(station.name)}
+      </p>
+      <dl className="mt-2 space-y-1 text-xs text-[var(--muted)]">
+        {place ? (
+          <div className="flex gap-2">
+            <dt className="w-16 shrink-0">From</dt>
+            <dd className="text-[var(--text)]">{place}</dd>
+          </div>
+        ) : null}
+        {language ? (
+          <div className="flex gap-2">
+            <dt className="w-16 shrink-0">Language</dt>
+            <dd className="text-[var(--text)]">{language}</dd>
+          </div>
+        ) : null}
+        {quality ? (
+          <div className="flex gap-2">
+            <dt className="w-16 shrink-0">Quality</dt>
+            <dd className="text-[var(--text)]">{quality}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {tags.length > 0 ? (
+        <ul className="mt-3 flex flex-wrap gap-1.5">
+          {tags.map((tag) => (
+            <li
+              key={tag}
+              className="rounded-full border border-[var(--border)] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[var(--muted)]"
+            >
+              {tag}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 function Equalizer({ active }: { active: boolean }) {
   return (
@@ -191,13 +259,25 @@ export function PlayerBar() {
   return (
     <div className="pointer-events-auto fixed bottom-0 left-0 right-0 z-50 border-t border-[var(--border)] bg-[rgba(10,16,14,0.86)] px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[var(--text)] shadow-[0_-16px_40px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:px-6">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="group/info relative flex min-w-0 flex-1 items-center gap-3">
+          {currentStation ? (
+            <StationHoverCard station={currentStation} id="player-station-info" />
+          ) : null}
           <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-xl bg-[#1a2420] ring-1 ring-white/10">
-            {currentStation ? (
-              <StationArtworkThumb
-                src={currentStation.favicon}
-                alt={displayName ?? "Station artwork"}
-              />
+            {currentStation && stationHref ? (
+              // Same page as the name link next to it, so one tab stop is enough.
+              <Link
+                href={stationHref}
+                prefetch={false}
+                tabIndex={-1}
+                aria-hidden
+                className="block h-full w-full transition hover:opacity-80"
+              >
+                <StationArtworkThumb
+                  src={currentStation.favicon}
+                  alt=""
+                />
+              </Link>
             ) : (
               <div
                 className="flex h-full w-full items-center justify-center text-lg text-[var(--accent-bright)]"
@@ -212,6 +292,7 @@ export function PlayerBar() {
               <Link
                 href={stationHref}
                 prefetch={false}
+                aria-describedby="player-station-info"
                 className="block truncate font-display text-sm font-semibold tracking-tight hover:text-[var(--accent-bright)] sm:text-base"
               >
                 {displayName}
