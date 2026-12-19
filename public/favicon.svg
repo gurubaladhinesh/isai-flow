@@ -6,5 +6,5 @@
     </radialGradient>
   </defs>
   <rect width="100" height="100" rx="22" fill="url(#bg)"/>
-  <text x="50" y="69" font-family="'Noto Sans Tamil', 'Latha', 'Tamil MN', sans-serif" font-size="54" font-weight="700" fill="#3ecfb4" text-anchor="middle">இ</text>
+  <text x="47.2" y="65.7" font-family="'Noto Sans Tamil', 'Latha', 'Tamil MN', sans-serif" font-size="54" font-weight="700" fill="#3ecfb4" text-anchor="middle">இ</text>
 </svg>
