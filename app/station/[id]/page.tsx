@@ -8,7 +8,10 @@ import { notFound } from "next/navigation";
 import { ExternalLink, Headphones, MapPin, Signal } from "lucide-react";
 import { Breadcrumb } from "@/src/components/Breadcrumb";
 import { ShareButtons } from "@/src/components/ShareButtons";
-import { StationPlayControls } from "@/src/components/StationPlayControls";
+import {
+  PlayStationButton,
+  StationPlayControls,
+} from "@/src/components/StationPlayControls";
 import { StationArtwork } from "@/src/components/StationArtwork";
 import { StreamLink } from "@/src/components/StreamLink";
 import { isInsecureOnly } from "@/src/lib/stream";
@@ -170,6 +173,9 @@ export default async function StationPage({ params }: PageProps) {
   const stationUrl = `${SITE_URL}${stationPath}`;
   const faqs = buildStationFaqs(station);
   const insecureOnly = isInsecureOnly(station);
+  const playableAlternative = insecureOnly
+    ? relatedStations.find((item) => !isInsecureOnly(item))
+    : undefined;
 
   const breadcrumbItems = [
     { label: "Home", href: "/" },
@@ -199,28 +205,30 @@ export default async function StationPage({ params }: PageProps) {
 
       <section className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[rgba(18,26,23,0.65)]">
         <div className="pointer-events-none absolute inset-0 bg-mesh opacity-30" />
-        <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:items-end sm:p-8">
-          <div className="relative mx-auto aspect-square w-full max-w-[280px] overflow-hidden rounded-3xl bg-[#15201c] shadow-2xl sm:mx-0 sm:w-56 sm:max-w-none md:w-64">
+        {/* On phones the artwork sits beside the name and Play comes right
+            after it, so Play is on screen above the player bar. */}
+        <div className="relative grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-4 p-5 sm:flex sm:flex-row sm:items-end sm:gap-6 sm:p-8">
+          <div className="relative aspect-square w-[5.5rem] overflow-hidden rounded-2xl bg-[#15201c] shadow-2xl sm:w-56 sm:rounded-3xl md:w-64">
             <StationArtwork
               src={station.favicon}
               alt={displayName}
-              sizes="280px"
+              sizes="(min-width: 640px) 256px, 88px"
               className="object-cover"
               priority
             />
           </div>
 
-          <div className="min-w-0 flex-1 space-y-4">
-            <div>
-              <p className="mb-2 text-xs uppercase tracking-[0.2em] text-[var(--warm)]">
+          <div className="contents sm:block sm:min-w-0 sm:flex-1 sm:space-y-4">
+            <div className="min-w-0">
+              <p className="mb-1 text-xs uppercase tracking-[0.2em] text-[var(--warm)] sm:mb-2">
                 Live station
               </p>
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-brand-gradient sm:text-4xl">
+              <h1 className="font-display text-2xl font-semibold tracking-tight break-words text-brand-gradient sm:text-4xl">
                 {displayName}
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--muted)]">
+            <div className="col-span-2 flex flex-wrap items-center gap-3 text-sm text-[var(--muted)] max-sm:order-2">
               {station.country && (
                 <div className="flex items-center gap-1.5">
                   <MapPin className="h-4 w-4 text-[var(--accent-bright)]" />
@@ -242,7 +250,7 @@ export default async function StationPage({ params }: PageProps) {
             </div>
 
             {tags.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="col-span-2 flex flex-wrap gap-2 max-sm:order-2">
                 {tags.map((tag) => (
                   <Link
                     key={tag}
@@ -255,12 +263,14 @@ export default async function StationPage({ params }: PageProps) {
               </div>
             ) : null}
 
-            <StationPlayControls
-              station={station}
-              queue={[station, ...relatedStations]}
-            />
+            <div className="col-span-2 max-sm:order-1">
+              <StationPlayControls
+                station={station}
+                queue={[station, ...relatedStations]}
+              />
+            </div>
             {insecureOnly ? (
-              <p className="max-w-xl rounded-2xl border border-[var(--warm)]/30 bg-[var(--warm-soft)] px-4 py-3 text-sm text-[var(--text)]">
+              <p className="col-span-2 max-w-xl rounded-2xl max-sm:order-3 border border-[var(--warm)]/30 bg-[var(--warm-soft)] px-4 py-3 text-sm text-[var(--text)]">
                 This station only streams over a plain http link, which
                 browsers block inside secure sites like this one. If it
                 doesn&apos;t play here, use{" "}
@@ -271,9 +281,23 @@ export default async function StationPage({ params }: PageProps) {
                   Open stream in a new tab
                 </a>{" "}
                 below.
+                {playableAlternative ? (
+                  <>
+                    {" "}Or listen to a similar station that plays here:
+                    <span className="mt-3 block">
+                      <PlayStationButton
+                        station={playableAlternative}
+                        queue={[playableAlternative, ...relatedStations]}
+                        place="http_only_alternative"
+                      />
+                    </span>
+                  </>
+                ) : null}
               </p>
             ) : null}
-            <ShareButtons title={displayName} url={stationUrl} />
+            <div className="col-span-2 max-sm:order-3">
+              <ShareButtons title={displayName} url={stationUrl} />
+            </div>
           </div>
         </div>
       </section>

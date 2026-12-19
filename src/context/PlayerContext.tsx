@@ -18,7 +18,13 @@ import {
   toStation,
   type Station,
 } from "@/src/lib/station";
-import { stationEventParams, trackEvent } from "@/src/lib/analytics";
+import {
+  classifyStreamFailure,
+  eventDetail,
+  stationEventParams,
+  trackEvent,
+  type PlayErrorReason,
+} from "@/src/lib/analytics";
 import { getStreamCandidates, isHlsStream, isInsecureOnly } from "@/src/lib/stream";
 import { STATION_DEFAULT_ARTWORK } from "@/src/components/StationArtwork";
 import { reportStationPlay } from "@/src/lib/radio-browser-hosts";
@@ -48,8 +54,18 @@ interface PlayerContextValue {
   openCastPicker: () => void;
   /** When the sleep timer stops playback (ms timestamp), or null. */
   sleepEndsAt: number | null;
-  /** Plays `station`. `queue` is the list next/previous move through. */
-  playStation: (station: Station, queue?: Station[]) => void;
+  /**
+   * Plays `station`. `queue` is the list next/previous move through;
+   * `source` labels the play in analytics (default "direct").
+   */
+  playStation: (station: Station, queue?: Station[], source?: string) => void;
+  /**
+   * Shows `station` in the player bar without playing it, so the bar's
+   * play button starts it. Does nothing once a station has been started.
+   */
+  cueStation: (station: Station, queue?: Station[]) => void;
+  /** True while the current station is cued but has not been started. */
+  isCued: boolean;
   /** Plays a random station from `pool`, moving on if one fails. */
   playRandom: (pool: Station[]) => void;
   /**
@@ -208,6 +224,17 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const queueRef = useRef<Station[]>([]);
   const reportedRef = useRef(new Set<string>());
   const connectTimerRef = useRef<number | null>(null);
+  // The play the listener asked for, until audio starts or it fails. Every
+  // attempt ends in exactly one `station_play` or `station_play_error`.
+  const pendingPlayRef = useRef<{
+    station: Station;
+    source: string;
+    startedAt: number;
+  } | null>(null);
+  const lastFailureRef = useRef("");
+  // True while the current station is only cued (shown, never started).
+  const cuedRef = useRef(false);
+  const [isCued, setIsCued] = useState(false);
 
   const [currentStation, setCurrentStation] = useState<Station | null>(null);
   const [isPlaying, setIsPlayingState] = useState(false);
@@ -290,6 +317,39 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     return () => window.clearTimeout(timeoutId);
   }, [errorMessage, errorStreamUrl]);
 
+  const beginPendingPlay = useCallback((station: Station, source: string) => {
+    pendingPlayRef.current = { station, source, startedAt: Date.now() };
+    trackEvent("station_play_attempt", {
+      ...stationEventParams(station),
+      source,
+    });
+  }, []);
+
+  const failPendingPlay = useCallback(
+    (reason: PlayErrorReason, detail = "", beacon = false) => {
+      const pending = pendingPlayRef.current;
+      if (!pending) return;
+      pendingPlayRef.current = null;
+      trackEvent("station_play_error", {
+        ...stationEventParams(pending.station),
+        source: pending.source,
+        reason,
+        ...(detail ? { detail: eventDetail(detail) } : {}),
+        wait_ms: Date.now() - pending.startedAt,
+        // Lets the event leave a page that is closing.
+        ...(beacon ? { transport_type: "beacon" } : {}),
+      });
+    },
+    [],
+  );
+
+  // Leaving while a station is still connecting is a silent failure too.
+  useEffect(() => {
+    const onPageHide = () => failPendingPlay("left_page", "", true);
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, [failPendingPlay]);
+
   const destroyHls = useCallback(() => {
     hlsRef.current?.destroy();
     hlsRef.current = null;
@@ -320,6 +380,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         `[Isai Flow] ${station.name}: attempt ${attemptRef.current + 1} failed (${reason})`,
       );
       if (reason === "timeout") timedOutRef.current = true;
+      lastFailureRef.current = reason;
 
       const next = attemptRef.current + 1;
       const linkCount = getStreamCandidates(
@@ -363,6 +424,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           ? candidates[attempt % candidates.length]
           : undefined;
       if (!src) {
+        failPendingPlay(
+          classifyStreamFailure(lastFailureRef.current, isInsecureOnly(station)),
+          lastFailureRef.current,
+        );
         // Every stream URL failed. A random pick quietly moves on instead.
         if (randomRef.current && startRandomRef.current()) return;
         attemptRef.current = 0;
@@ -391,7 +456,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       // Some servers accept the connection but never send audio.
       connectTimerRef.current = window.setTimeout(
         () => handleStreamFailure(session, "timeout"),
-        randomRef.current ? RANDOM_CONNECT_TIMEOUT_MS : CONNECT_TIMEOUT_MS,
+        // An http-only station on a secure page rarely has an https twin, so
+        // its https try gets the short timeout instead of a 20-second wait.
+        randomRef.current ||
+          (isInsecureOnly(station) && window.location.protocol === "https:")
+          ? RANDOM_CONNECT_TIMEOUT_MS
+          : CONNECT_TIMEOUT_MS,
       );
 
       try {
@@ -454,15 +524,26 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           ignorePauseRef.current = false;
           setIsPlaying(false);
           setIsBuffering(false);
+          failPendingPlay("autoplay_blocked", error.message);
+          notify({ message: "Your browser needs one more tap: press play again." });
           return;
         }
         handleStreamFailure(
           session,
-          error instanceof Error ? `${error.name}: ${error.message}` : "play failed",
+          error instanceof Error || error instanceof DOMException
+            ? `${error.name}: ${error.message}`
+            : "play failed",
         );
       }
     },
-    [clearConnectTimer, destroyHls, handleStreamFailure, setIsPlaying],
+    [
+      clearConnectTimer,
+      destroyHls,
+      failPendingPlay,
+      handleStreamFailure,
+      notify,
+      setIsPlaying,
+    ],
   );
 
   useEffect(() => {
@@ -472,16 +553,19 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   }, [loadStream]);
 
   const stopPlayback = useCallback(() => {
+    failPendingPlay("abandoned");
     sessionRef.current += 1;
     clearConnectTimer();
     ignorePauseRef.current = false;
     audioRef.current?.pause();
     setIsPlaying(false);
     setIsBuffering(false);
-  }, [clearConnectTimer, setIsPlaying]);
+  }, [clearConnectTimer, failPendingPlay, setIsPlaying]);
 
   const startStation = useCallback(
-    (station: Station, queue?: Station[]) => {
+    (station: Station, queue?: Station[], source?: string) => {
+      cuedRef.current = false;
+      setIsCued(false);
       if (queue && queue.length > 0) {
         queueRef.current = queue;
       } else if (
@@ -498,6 +582,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         return;
       }
 
+      failPendingPlay("abandoned");
+      beginPendingPlay(
+        station,
+        source ?? (randomRef.current ? "surprise_me" : "direct"),
+      );
+
       currentStationRef.current = station;
       setCurrentStation(station);
       setIsPlaying(true);
@@ -512,16 +602,26 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       // Called synchronously so play() runs inside the user's tap.
       void loadStream(station, 0);
     },
-    [loadStream, setIsPlaying],
+    [beginPendingPlay, failPendingPlay, loadStream, setIsPlaying],
   );
 
   const playStation = useCallback(
-    (station: Station, queue?: Station[]) => {
+    (station: Station, queue?: Station[], source?: string) => {
       randomRef.current = null;
-      startStation(station, queue);
+      startStation(station, queue, source);
     },
     [startStation],
   );
+
+  const cueStation = useCallback((station: Station, queue?: Station[]) => {
+    if (currentStationRef.current && !cuedRef.current) return;
+    cuedRef.current = true;
+    setIsCued(true);
+    currentStationRef.current = station;
+    setCurrentStation(station);
+    queueRef.current = queue && queue.length > 0 ? queue : [station];
+    setQueueLength(queueRef.current.length);
+  }, []);
 
   const startRandom = useCallback(() => {
     const random = randomRef.current;
@@ -629,17 +729,28 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     if (!station) return;
     randomRef.current = null;
 
+    if (cuedRef.current) {
+      // First play of a station cued by its page, from the player bar.
+      startStation(station, undefined, "player_bar");
+      return;
+    }
+
     if (isPlayingRef.current) {
       stopPlayback();
       return;
     }
 
+    // A retry of a station that has not played yet is a new attempt; a
+    // resume after listening is not.
+    if (!reportedRef.current.has(station.stationuuid)) {
+      beginPendingPlay(station, "retry");
+    }
     setIsPlaying(true);
     setErrorMessage(null);
     setErrorStreamUrl(null);
     // Reload so a live stream resumes at "now", not where it was paused.
     void loadStream(station, attemptRef.current);
-  }, [loadStream, setIsPlaying, stopPlayback]);
+  }, [beginPendingPlay, loadStream, setIsPlaying, startStation, stopPlayback]);
 
   const step = useCallback(
     (direction: 1 | -1) => {
@@ -887,21 +998,27 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const handlePlaying = useCallback(() => {
     clearConnectTimer();
-    const wasRandom = randomRef.current !== null;
     randomRef.current = null;
     ignorePauseRef.current = false;
     setIsBuffering(false);
     setIsPlaying(true);
+
+    // Audio started: the attempt the listener made succeeded.
+    const pending = pendingPlayRef.current;
+    if (pending) {
+      pendingPlayRef.current = null;
+      trackEvent("station_play", {
+        ...stationEventParams(pending.station),
+        source: pending.source,
+        wait_ms: Date.now() - pending.startedAt,
+      });
+    }
 
     // Count the play with Radio Browser once per station per visit.
     const station = currentStationRef.current;
     if (station && !reportedRef.current.has(station.stationuuid)) {
       reportedRef.current.add(station.stationuuid);
       void reportStationPlay(station.stationuuid);
-      trackEvent("station_play", {
-        ...stationEventParams(station),
-        source: wasRandom ? "surprise_me" : "direct",
-      });
     }
   }, [clearConnectTimer, setIsPlaying]);
 
@@ -999,6 +1116,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       openCastPicker,
       sleepEndsAt,
       playStation,
+      cueStation,
+      isCued,
       playRandom,
       surprise,
       setSurprisePool,
@@ -1028,6 +1147,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       openCastPicker,
       sleepEndsAt,
       playStation,
+      cueStation,
+      isCued,
       playRandom,
       surprise,
       setSurprisePool,
