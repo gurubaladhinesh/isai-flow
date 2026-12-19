@@ -51,6 +51,23 @@ export function toStation(raw: RawStation): Station {
   };
 }
 
+/** Countries whose stations Isai Flow never lists or shows a page for. */
+const BLOCKED_COUNTRIES = new Set(["pakistan"]);
+
+/**
+ * Stations kept off the site entirely: from a blocked country, or naming
+ * one. Radio Browser lists some (a Pakistani pizza chain's stream) as Tamil
+ * among many languages.
+ */
+export function isBlockedStation(
+  station: Pick<Station, "country" | "name">,
+): boolean {
+  const country = station.country.toLowerCase().trim();
+  if (BLOCKED_COUNTRIES.has(country)) return true;
+  const name = station.name.toLowerCase();
+  return [...BLOCKED_COUNTRIES].some((blocked) => name.includes(blocked));
+}
+
 export function isStationLike(value: unknown): value is RawStation {
   return (
     typeof value === "object" &&

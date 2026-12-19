@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getStationDisplayName,
   getStationPlace,
+  isBlockedStation,
   isStationLike,
   normalizeText,
   parseStationTags,
@@ -72,5 +73,23 @@ describe("small helpers", () => {
 
   it("ignores accents when normalising", () => {
     expect(normalizeText("Tamil Nādu")).toBe("tamil nadu");
+  });
+});
+
+describe("isBlockedStation", () => {
+  it("blocks stations from Pakistan, whatever their languages", () => {
+    expect(
+      isBlockedStation({ name: "Papa John's Pizza Pakistan", country: "Pakistan" }),
+    ).toBe(true);
+    expect(isBlockedStation({ name: "Some FM", country: " pakistan " })).toBe(true);
+  });
+
+  it("blocks stations that name Pakistan", () => {
+    expect(isBlockedStation({ name: "Radio Pakistan Tamil", country: "" })).toBe(true);
+  });
+
+  it("keeps other stations", () => {
+    expect(isBlockedStation({ name: "SLBC CIR", country: "Sri Lanka" })).toBe(false);
+    expect(isBlockedStation({ name: "Suryan FM", country: "India" })).toBe(false);
   });
 });

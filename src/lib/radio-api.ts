@@ -1,5 +1,10 @@
 import { unstable_cache } from "next/cache";
-import { toStation, type RawStation, type Station } from "@/src/lib/station";
+import {
+  isBlockedStation,
+  toStation,
+  type RawStation,
+  type Station,
+} from "@/src/lib/station";
 import { RADIO_BROWSER_HOSTS } from "@/src/lib/radio-browser-hosts";
 
 export type { Station } from "@/src/lib/station";
@@ -85,7 +90,11 @@ async function fetchAllTamilStations(): Promise<Station[]> {
 
   const uniqueById = new Map<string, Station>();
   const add = (station: Station) => {
-    if (station.stationuuid && !uniqueById.has(station.stationuuid)) {
+    if (
+      station.stationuuid &&
+      !uniqueById.has(station.stationuuid) &&
+      !isBlockedStation(station)
+    ) {
       uniqueById.set(station.stationuuid, station);
     }
   };
@@ -107,7 +116,7 @@ async function fetchAllTamilStations(): Promise<Station[]> {
  */
 export const getAllTamilStations = unstable_cache(
   fetchAllTamilStations,
-  ["tamil-stations-catalogue-v3"],
+  ["tamil-stations-catalogue-v4"],
   { revalidate: 3600 },
 );
 
@@ -125,6 +134,8 @@ export async function getTamilStations(
  * catalogue still resolve, so links shared earlier keep working. Returns
  * null only when the directory says the station doesn't exist; a failed
  * request throws, so a cached page isn't replaced by a "removed" one.
+ * A blocked station (see isBlockedStation) is returned as it is: callers
+ * decide what to show for it.
  */
 export async function getStationById(uuid: string): Promise<Station | null> {
   const catalogue = await getAllTamilStations().catch(() => [] as Station[]);
@@ -159,5 +170,7 @@ export async function searchStationsByName(name: string): Promise<Station[]> {
     `/json/stations/search?${params.toString()}`,
   );
   if (!response.ok) return [];
-  return ((await response.json()) as RawStation[]).map(toStation);
+  return ((await response.json()) as RawStation[])
+    .map(toStation)
+    .filter((station) => !isBlockedStation(station));
 }
