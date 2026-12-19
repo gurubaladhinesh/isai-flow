@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getAllTamilStations, type Station } from "@/src/lib/radio-api";
 import { CategoryPage } from "@/src/components/CategoryPage";
-import { LOCATIONS, filterByLocation, getLocation } from "@/src/lib/categories";
+import {
+  LOCATIONS,
+  filterByLocation,
+  getLocation,
+  getLocationSeoTitle,
+  listStationNames,
+} from "@/src/lib/categories";
 import { SITE_NAME, SITE_URL } from "@/src/lib/site";
 
 export const revalidate = 3600;
@@ -31,9 +37,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const catalogue = await loadCatalogue();
-  const count = filterByLocation(catalogue, location).length;
-  const title = `Tamil Radio in ${location.label} – Listen Live | ${SITE_NAME}`;
-  const description = `Stream ${count > 0 ? `${count} ` : ""}live Tamil radio stations from ${location.label}. Free Tamil internet radio on ${SITE_NAME}.`;
+  const matches = filterByLocation(catalogue, location);
+  const count = matches.length;
+  const title = `${getLocationSeoTitle(location)} | ${SITE_NAME}`;
+  const description = count > 0
+    ? `Listen live to ${count} Tamil FM and internet radio stations from ${location.label}, including ${listStationNames(matches)}. Free in your browser, no app needed.`
+    : `Live Tamil FM and internet radio stations from ${location.label}, free in your browser on ${SITE_NAME}.`;
   const url = `${SITE_URL}/location/${location.slug}`;
 
   return {
@@ -68,7 +77,7 @@ export default async function LocationPage({ params }: PageProps) {
   return (
     <CategoryPage
       eyebrow="Location"
-      title={`Tamil Radio in ${location.label}`}
+      title={`Tamil FM Radio Stations in ${location.label}`}
       intro={`Discover Tamil radio stations broadcasting from ${location.label}. Listen to local FM channels, film music and devotional streams for free on ${SITE_NAME}.`}
       breadcrumbLabel={location.label}
       stations={stations}

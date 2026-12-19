@@ -3,8 +3,10 @@ import {
   getAllTamilStations,
   getStationById,
   getTamilStations,
+  searchStationsByName,
 } from "@/src/lib/radio-api";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
+import { cache } from "react";
 import { ExternalLink, Headphones, MapPin, Signal } from "lucide-react";
 import { Breadcrumb } from "@/src/components/Breadcrumb";
 import { ShareButtons } from "@/src/components/ShareButtons";
@@ -19,7 +21,11 @@ import {
   getStationUrl,
 } from "@/src/lib/slug";
 import { RemovedStation } from "@/src/components/RemovedStation";
-import { findSimilarStations } from "@/src/lib/similar-stations";
+import {
+  findRelistedStation,
+  findSimilarStations,
+  searchTermFor,
+} from "@/src/lib/similar-stations";
 import { getStationDisplayName, parseStationTags } from "@/src/lib/station";
 import {
   GENRES,
@@ -58,6 +64,24 @@ function removedStationName(param: string): string {
     .slice(0, 80);
 }
 
+/**
+ * Where a removed station's old link should now point, if the station was
+ * relisted under a new ID. Looks in the Tamil catalogue first, then the
+ * whole directory. Cached per request (metadata and page both ask).
+ */
+const findRelisted = cache(async (param: string) => {
+  const oldName = extractStationSlugName(param);
+  if (!oldName) return null;
+  const oldId = extractStationId(param);
+  const catalogue = await getAllTamilStations().catch(() => []);
+  const fromCatalogue = findRelistedStation(oldName, catalogue, oldId);
+  if (fromCatalogue) return fromCatalogue;
+  const found = await searchStationsByName(searchTermFor(oldName)).catch(
+    () => [],
+  );
+  return findRelistedStation(oldName, found, oldId);
+});
+
 export async function generateStaticParams() {
   try {
     const stations = await getTamilStations({ limit: 100 });
@@ -76,6 +100,8 @@ export async function generateMetadata({ params }: PageProps) {
   const station = await getStationById(stationId);
 
   if (!station) {
+    const relisted = await findRelisted(id);
+    if (relisted) permanentRedirect(getStationUrl(relisted));
     const removedName = removedStationName(id);
     return {
       title: removedName
@@ -96,8 +122,8 @@ export async function generateMetadata({ params }: PageProps) {
   const ogImage = getStationOgImage(station);
 
   return {
-    title: `${baseTitle} - Listen Live Online Free | ${SITE_NAME}`,
-    description: `Listen to ${baseTitle} live online for free on ${SITE_NAME}. ${location}. ${bitrateInfo} Tamil radio streaming — no app download required.`,
+    title: `${baseTitle} Live – Listen Online Free | ${SITE_NAME}`,
+    description: `Listen to ${baseTitle} live now — free, in your browser, with no app or sign-up. ${location ? `Tamil radio from ${location}, ` : ""}${bitrateInfo} stream that keeps playing in the background.`,
     keywords: [
       `${baseTitle} online`,
       `listen ${baseTitle}`,
@@ -135,6 +161,8 @@ export default async function StationPage({ params }: PageProps) {
   if (!station) {
     // An old link to a station that has left the directory: if the URL
     // still names it, help the visitor find something similar.
+    const relisted = await findRelisted(id);
+    if (relisted) permanentRedirect(getStationUrl(relisted));
     const removedName = removedStationName(id);
     if (!removedName) notFound();
     const catalogue = await getAllTamilStations().catch(() => []);

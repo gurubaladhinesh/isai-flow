@@ -64,3 +64,45 @@ export function findSimilarStations(
   }
   return Array.from(picked.values());
 }
+
+/**
+ * The station a removed one was most likely relisted as: Radio Browser
+ * sometimes drops a station and adds it again under a new ID ("pirai-fm"
+ * comes back as "SLBC Pirai FM"). Matches on the name's uncommon words:
+ * a station with exactly those words wins (the most played, if several);
+ * otherwise a single station whose name has all of them, as long as the old
+ * name says enough to be sure. Returns null when there is no clear match,
+ * so an old link is never sent to an unrelated station.
+ */
+export function findRelistedStation(
+  oldName: string,
+  candidates: Station[],
+  oldId?: string,
+): Station | null {
+  const words = [...new Set(distinctiveWords(oldName))];
+  if (words.length === 0) return null;
+
+  const unique = new Map<string, Station>();
+  for (const station of candidates) {
+    if (station.stationuuid && station.stationuuid !== oldId) {
+      unique.set(station.stationuuid, station);
+    }
+  }
+
+  const exact: Station[] = [];
+  const containing: Station[] = [];
+  for (const station of unique.values()) {
+    const own = new Set(distinctiveWords(station.name));
+    if (!words.every((word) => own.has(word))) continue;
+    if (own.size === words.length) exact.push(station);
+    else containing.push(station);
+  }
+
+  if (exact.length > 0) {
+    return exact.reduce((best, station) =>
+      station.clickcount > best.clickcount ? station : best,
+    );
+  }
+  const informative = words.join("").length >= 4;
+  return informative && containing.length === 1 ? containing[0] : null;
+}

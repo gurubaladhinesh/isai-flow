@@ -13,7 +13,6 @@ import { SITE_URL } from "@/src/lib/site";
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
   let stations: Station[] = [];
   try {
     stations = await getAllTamilStations();
@@ -36,37 +35,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages: MetadataRoute.Sitemap = [
     {
       url: SITE_URL,
-      lastModified: now,
       changeFrequency: "daily",
       priority: 1,
     },
     ...genres.map((genre) => ({
       url: `${SITE_URL}/genre/${genre.slug}`,
-      lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.7,
     })),
     ...locations.map((location) => ({
       url: `${SITE_URL}/location/${location.slug}`,
-      lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.7,
     })),
     {
       url: `${SITE_URL}/tamil-fm-radio-stream-links`,
-      lastModified: now,
       changeFrequency: "daily" as const,
       priority: 0.9,
     },
     {
       url: `${SITE_URL}/blog`,
-      lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.8,
     },
     ...getAllBlogSlugs().map((slug) => ({
       url: `${SITE_URL}/blog/${slug}`,
-      lastModified: now,
       changeFrequency: "monthly" as const,
       priority: 0.7,
     })),
@@ -74,7 +67,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const stationUrls = stations.map((station) => ({
     url: `${SITE_URL}${getStationUrl(station)}`,
-    lastModified: now,
     changeFrequency: "daily" as const,
     priority: 0.8,
   }));

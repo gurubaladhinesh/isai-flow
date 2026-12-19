@@ -1,4 +1,8 @@
-import { normalizeText, type Station } from "@/src/lib/station";
+import {
+  getStationDisplayName,
+  normalizeText,
+  type Station,
+} from "@/src/lib/station";
 
 /**
  * Genre and location pages are built from the whole catalogue. Most Radio
@@ -21,12 +25,15 @@ export interface Genre {
   chip: string;
   pattern: RegExp;
   description: string;
+  /** Page title (before the site name), worded the way people search. */
+  seoTitle: string;
 }
 
 export const GENRES: Genre[] = [
   {
     slug: "film",
     label: "Tamil Film Songs",
+    seoTitle: "Tamil Film Songs Radio – Listen to Cinema Hits Live",
     chip: "Film songs",
     pattern:
       /film|cinema|kollywood|movie|hits|melod|songs|mellisai|melisai|ilaiyaraaja|ilayaraja|rahman|\barr\b|harris|chitra|viswanathan|\bmsv\b|mohan|superhit/,
@@ -36,6 +43,7 @@ export const GENRES: Genre[] = [
   {
     slug: "fm",
     label: "FM Radio",
+    seoTitle: "Tamil FM Radio Stations List – Listen Live Online",
     chip: "FM",
     pattern: /fm/,
     description:
@@ -44,6 +52,7 @@ export const GENRES: Genre[] = [
   {
     slug: "retro",
     label: "Retro & Evergreen",
+    seoTitle: "Old Tamil Songs Radio – Retro & Evergreen Hits Live",
     chip: "Retro",
     pattern: /retro|evergreen|oldhits|old hits|\bold\b|\bclassics?\b|70s|80s|90s|viswanathan|\bmsv\b/,
     description:
@@ -52,6 +61,7 @@ export const GENRES: Genre[] = [
   {
     slug: "devotional",
     label: "Devotional",
+    seoTitle: "Tamil Devotional Radio – Bakthi Songs Live Online",
     chip: "Devotional",
     pattern:
       /devotional|bhakti|bakthi|bhajan|aanmeega|spiritual|christian|catholic|gospel|worship|islam|quran|hindu|shaiva|shiva|religio|jehovah|thiruneri|dharisanam/,
@@ -61,6 +71,7 @@ export const GENRES: Genre[] = [
   {
     slug: "carnatic",
     label: "Carnatic & Classical",
+    seoTitle: "Carnatic Music Radio – Tamil Classical Live Online",
     chip: "Carnatic",
     pattern: /carnatic|classical|instrumental|ragam|raaga|\braga\b|veena|nadaswaram|kutcheri/,
     description:
@@ -69,6 +80,7 @@ export const GENRES: Genre[] = [
   {
     slug: "news",
     label: "News & Talk",
+    seoTitle: "Tamil News Radio – Live News & Talk Stations",
     chip: "News",
     pattern: /news|talk|\bibc\b|current affairs|slbc/,
     description:
@@ -77,6 +89,7 @@ export const GENRES: Genre[] = [
   {
     slug: "comedy",
     label: "Comedy",
+    seoTitle: "Tamil Comedy Radio – Listen Live Online",
     chip: "Comedy",
     pattern: /comedy|vadivelu|nagaichuvai/,
     description: "Tamil comedy radio — classic film comedy tracks and laughs all day.",
@@ -98,6 +111,8 @@ export interface Location {
   states?: string[];
   /** Matched against the station name and tags. */
   pattern?: RegExp;
+  /** Page title (before the site name); defaults to one built from label. */
+  seoTitle?: string;
 }
 
 const TAMIL_NADU_PLACES =
@@ -110,7 +125,13 @@ export const LOCATIONS: Location[] = [
     states: ["tamil nadu"],
     pattern: TAMIL_NADU_PLACES,
   },
-  { slug: "chennai", label: "Chennai", states: ["chennai"], pattern: /chennai|madras/ },
+  {
+    slug: "chennai",
+    label: "Chennai",
+    states: ["chennai"],
+    pattern: /chennai|madras/,
+    seoTitle: "Chennai FM Radio Stations – Tamil FM List, Listen Live",
+  },
   { slug: "india", label: "India", countries: ["india"] },
   {
     slug: "sri-lanka",
@@ -198,4 +219,20 @@ export function getRelatedStations(
   }
   add(others);
   return Array.from(picked.values()).slice(0, limit);
+}
+
+export function getLocationSeoTitle(location: Location): string {
+  return (
+    location.seoTitle ??
+    `Tamil FM Radio Stations in ${location.label} – Listen Live`
+  );
+}
+
+/** "A, B and C": the first few station names, for page descriptions. */
+export function listStationNames(stations: Station[], max = 3): string {
+  const names = stations
+    .slice(0, max)
+    .map((station) => getStationDisplayName(station.name));
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }

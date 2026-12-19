@@ -142,3 +142,22 @@ export async function getStationById(uuid: string): Promise<Station | null> {
   const data = (await response.json()) as RawStation[];
   return data.length > 0 ? toStation(data[0]) : null;
 }
+
+/**
+ * Stations whose name contains `name`, from the whole directory (not only
+ * the Tamil catalogue). Used to find where a removed station went.
+ */
+export async function searchStationsByName(name: string): Promise<Station[]> {
+  const params = new URLSearchParams({
+    name,
+    limit: "50",
+    hidebroken: "true",
+    order: "clickcount",
+    reverse: "true",
+  });
+  const response = await radioBrowserFetch(
+    `/json/stations/search?${params.toString()}`,
+  );
+  if (!response.ok) return [];
+  return ((await response.json()) as RawStation[]).map(toStation);
+}

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { getAllTamilStations } from "@/src/lib/radio-api";
 import { StationsPageClient } from "@/src/components/StationsPageClient";
+import { StationGrid } from "@/src/components/StationGrid";
 
 export const revalidate = 3600; // Revalidate every hour
 
@@ -48,11 +49,10 @@ export default async function HomePage() {
 
       <section className="flex-1 pb-6">
         <h2 className="sr-only">Available Tamil Radio Stations</h2>
-        <Suspense
-          fallback={
-            <div className="text-sm text-[var(--muted)]">Loading stations…</div>
-          }
-        >
+        {/* The interactive catalogue reads the URL (?q=), so it renders in the
+            browser. Until then — and for search engines reading the HTML —
+            the most played stations are shown as plain links. */}
+        <Suspense fallback={<StationGrid stations={stations.slice(0, 48)} />}>
           <StationsPageClient stations={stations} />
         </Suspense>
       </section>
