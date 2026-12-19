@@ -344,9 +344,12 @@ export function StationsPageClient({
               value={query}
               onChange={(e) => handleQueryChange(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape" && query) {
+                // Esc cancels the search and leaves the box, so keyboard
+                // shortcuts (Space to play or pause) work again.
+                if (e.key === "Escape") {
                   e.preventDefault();
-                  handleQueryChange("");
+                  if (query) handleQueryChange("");
+                  e.currentTarget.blur();
                 }
               }}
               placeholder="Search stations, cities, or tags…"
