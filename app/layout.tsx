@@ -129,7 +129,8 @@ export default function RootLayout({ children }: RootLayoutProps) {
                       className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-lg font-semibold text-[var(--accent-bright)] shadow-[0_0_24px_rgba(62,207,180,0.25)]"
                       style={{ fontFamily: "var(--font-noto-tamil), sans-serif" }}
                     >
-                      இ
+                      {/* At this size the letter renders 1px high. */}
+                      <span className="translate-y-px">இ</span>
                     </div>
                     <div>
                       <div className="font-display text-base font-semibold tracking-wide">
