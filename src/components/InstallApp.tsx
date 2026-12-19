@@ -14,6 +14,9 @@ import { usePlayer } from "@/src/context/PlayerContext";
 const DISMISS_KEY = "isai-flow-install-dismissed";
 // After "Not now", wait this long before offering the banner again.
 const DISMISS_DAYS = 14;
+// How long after the page opens the banner appears, unless a station starts
+// playing sooner.
+const BANNER_DELAY_MS = 3000;
 
 function useInstallState() {
   return useSyncExternalStore(
@@ -90,13 +93,21 @@ function recentlyDismissed(): boolean {
 }
 
 /**
- * A small banner above the player, offered once someone has started
- * listening (browsers only allow installing after some engagement anyway).
+ * A small banner above the player, shown a few seconds after the page opens
+ * (or as soon as a station plays). Its Install button uses the site's own
+ * install prompt, so Chrome installs the real app rather than a home-screen
+ * shortcut with a Chrome badge.
  */
 export function InstallBanner() {
   const installState = useInstallState();
   const { currentStation } = usePlayer();
   const [dismissed, setDismissed] = useState(true);
+  const [delayPassed, setDelayPassed] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDelayPassed(true), BANNER_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     // localStorage is only readable after hydration.
@@ -104,7 +115,7 @@ export function InstallBanner() {
     setDismissed(recentlyDismissed());
   }, []);
 
-  if (dismissed || !currentStation) return null;
+  if (dismissed || (!delayPassed && !currentStation)) return null;
   if (installState !== "prompt" && installState !== "ios") return null;
 
   const dismiss = () => {
