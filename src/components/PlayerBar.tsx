@@ -84,9 +84,6 @@ function StationHoverCard({ station, id }: { station: Station; id: string }) {
           ))}
         </ul>
       ) : null}
-      <p className="mt-3 text-[11px] text-[var(--accent-bright)]">
-        Click for the station page →
-      </p>
     </div>
   );
 }
