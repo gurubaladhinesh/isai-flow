@@ -29,7 +29,11 @@ import {
   findSimilarStations,
   searchTermFor,
 } from "@/src/lib/similar-stations";
-import { getStationDisplayName, parseStationTags } from "@/src/lib/station";
+import {
+  getStationDisplayName,
+  isBlockedStation,
+  parseStationTags,
+} from "@/src/lib/station";
 import {
   GENRES,
   LOCATIONS,
@@ -101,6 +105,7 @@ export async function generateMetadata({ params }: PageProps) {
   const { id } = await params;
   const stationId = extractStationId(id);
   const station = await getStationById(stationId);
+  if (station && isBlockedStation(station)) notFound();
 
   if (!station) {
     const relisted = await findRelisted(id);
@@ -160,6 +165,8 @@ export default async function StationPage({ params }: PageProps) {
   const { id } = await params;
   const stationId = extractStationId(id);
   const station = await getStationById(stationId);
+  // Not shown at all: a 404 tells search engines to drop the page.
+  if (station && isBlockedStation(station)) notFound();
 
   if (!station) {
     // An old link to a station that has left the directory: if the URL
