@@ -903,3 +903,139 @@ describe("favorites and history", () => {
     expect(player.recentStations).toEqual([]);
   });
 });
+
+describe("play analytics", () => {
+  let gtag: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>;
+  beforeEach(() => {
+    gtag = vi.fn<(...args: unknown[]) => void>();
+    window.gtag = gtag;
+  });
+  afterEach(() => {
+    delete window.gtag;
+  });
+
+  function events(name: string) {
+    return gtag.mock.calls
+      .filter((call) => call[0] === "event" && call[1] === name)
+      .map((call) => call[2] as Record<string, string | number>);
+  }
+
+  it("sends an attempt on tap, then a play once audio starts", async () => {
+    const { audio } = setup();
+    const station = makeStation();
+
+    await play(station);
+    expect(events("station_play_attempt")).toEqual([
+      expect.objectContaining({ station_id: station.stationuuid, source: "direct" }),
+    ]);
+    expect(events("station_play")).toHaveLength(0);
+
+    await advance(2_000);
+    await fire(audio, "playing");
+    expect(events("station_play")).toEqual([
+      expect.objectContaining({ source: "direct", wait_ms: 2_000 }),
+    ]);
+    // Rebuffering later is not another play.
+    await fire(audio, "playing");
+    expect(events("station_play")).toHaveLength(1);
+    expect(events("station_play_error")).toHaveLength(0);
+  });
+
+  it("reports why a play failed", async () => {
+    setup();
+    defaultOutcome = "NotSupportedError";
+
+    await play(twoLinkStation());
+    await advance(1_500);
+
+    expect(events("station_play_error")).toEqual([
+      expect.objectContaining({
+        reason: "unreachable",
+        detail: "NotSupportedError: fake",
+        wait_ms: 1_500,
+      }),
+    ]);
+  });
+
+  it("reports http-only and silent stations", async () => {
+    setup();
+    await play(
+      makeStation({ url_resolved: "http://only-http.example/live", url: "" }),
+    );
+    await advance(20_000);
+    expect(events("station_play_error").at(-1)).toMatchObject({
+      reason: "http_only",
+    });
+
+    await play(makeStation({ url_resolved: "https://silent.example/live", url: "" }));
+    await advance(20_000);
+    expect(events("station_play_error").at(-1)).toMatchObject({
+      reason: "timeout",
+    });
+  });
+
+  it("reports blocked autoplay and asks for another tap", async () => {
+    setup();
+    playOutcomes = ["NotAllowedError"];
+
+    await play(twoLinkStation());
+
+    expect(events("station_play_error")).toEqual([
+      expect.objectContaining({ reason: "autoplay_blocked" }),
+    ]);
+    expect(screen.getByRole("status").textContent).toMatch(/press play again/);
+  });
+
+  it("reports a listener giving up while connecting", async () => {
+    setup();
+    await play(makeStation());
+    act(() => player.togglePlay());
+    expect(events("station_play_error")).toEqual([
+      expect.objectContaining({ reason: "abandoned" }),
+    ]);
+
+    await play(makeStation());
+    await act(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(events("station_play_error").at(-1)).toMatchObject({
+      reason: "left_page",
+      transport_type: "beacon",
+    });
+  });
+});
+
+describe("cueing a station page", () => {
+  it("shows the station in the bar without playing, and the bar's play starts it", async () => {
+    window.gtag = vi.fn();
+    setup();
+    const station = makeStation();
+
+    act(() => player.cueStation(station));
+    expect(player.currentStation?.stationuuid).toBe(station.stationuuid);
+    expect(player.isCued).toBe(true);
+    expect(player.isPlaying).toBe(false);
+    expect(playedSources).toHaveLength(0);
+    expect(player.recentStations).toHaveLength(0);
+
+    act(() => player.togglePlay());
+    await advance();
+    expect(playedSources).toHaveLength(1);
+    expect(player.isCued).toBe(false);
+    expect(player.recentStations).toHaveLength(1);
+    expect(window.gtag).toHaveBeenCalledWith(
+      "event",
+      "station_play_attempt",
+      expect.objectContaining({ source: "player_bar" }),
+    );
+    delete window.gtag;
+  });
+
+  it("never replaces a station that was started", async () => {
+    setup();
+    const playing = makeStation();
+    await play(playing);
+    act(() => player.cueStation(makeStation()));
+    expect(player.currentStation?.stationuuid).toBe(playing.stationuuid);
+  });
+});

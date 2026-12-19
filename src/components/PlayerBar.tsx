@@ -215,6 +215,7 @@ export function PlayerBar() {
     currentStation,
     isPlaying,
     isBuffering,
+    isCued,
     togglePlay,
     playNext,
     playPrevious,
@@ -241,11 +242,13 @@ export function PlayerBar() {
 
   const statusLabel = !currentStation
     ? "Ready to listen"
-    : isBuffering && isPlaying
-      ? "Connecting…"
-      : isPlaying
-        ? "Live"
-        : "Paused";
+    : isCued
+      ? "Tap play to listen"
+      : isBuffering && isPlaying
+        ? "Connecting…"
+        : isPlaying
+          ? "Live"
+          : "Paused";
 
   const stationHref = currentStation ? getStationUrl(currentStation) : undefined;
   const displayName = currentStation
