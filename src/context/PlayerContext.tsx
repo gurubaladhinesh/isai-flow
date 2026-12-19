@@ -52,6 +52,13 @@ interface PlayerContextValue {
   playStation: (station: Station, queue?: Station[]) => void;
   /** Plays a random station from `pool`, moving on if one fails. */
   playRandom: (pool: Station[]) => void;
+  /**
+   * Plays a random station from the page's surprise pool (see
+   * `setSurprisePool`), else the queue, else the whole catalogue.
+   */
+  surprise: () => void;
+  /** Lets a page say which stations a surprise (S key) picks from. */
+  setSurprisePool: (pool: Station[] | null) => void;
   togglePlay: () => void;
   playNext: () => void;
   playPrevious: () => void;
@@ -564,6 +571,33 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     [startRandom, startStation, setShuffle, setShufflePool],
   );
 
+  // Stations a surprise picks from on the current page (e.g. the filtered list).
+  const surprisePoolRef = useRef<Station[] | null>(null);
+  const setSurprisePool = useCallback((pool: Station[] | null) => {
+    surprisePoolRef.current = pool;
+  }, []);
+
+  const surprise = useCallback(() => {
+    const pagePool = surprisePoolRef.current;
+    if (pagePool && pagePool.length > 0) {
+      playRandom(pagePool);
+      return;
+    }
+    if (queueRef.current.length >= 2) {
+      playRandom(queueRef.current);
+      return;
+    }
+    void fetch(`/api/stations?limit=${CATALOGUE_LIMIT}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { stations?: unknown } | null) => {
+        const list = Array.isArray(data?.stations) ? data.stations : [];
+        playRandom(list.filter(isStationLike).map(toStation));
+      })
+      .catch(() => {
+        // Offline: nothing to pick from.
+      });
+  }, [playRandom]);
+
   const toggleShuffle = useCallback(() => {
     if (shuffleRef.current) {
       setShuffle(false);
@@ -728,28 +762,68 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     [favoriteStations],
   );
 
+  // Keyboard shortcuts: Space play/pause, N next, P previous, S surprise.
   useEffect(() => {
+    // Whether the focused control was reached with Tab (keeps Space/Enter
+    // for itself) or merely clicked (Space is play/pause).
+    let tabbedToFocus = false;
+    const handlePointerDown = () => {
+      tabbedToFocus = false;
+    };
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") {
+        tabbedToFocus = true;
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       const target = event.target;
       if (
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement ||
-        target instanceof HTMLButtonElement ||
         (target instanceof HTMLElement && target.isContentEditable)
       ) {
         return;
       }
+      const keyboardFocusedControl =
+        tabbedToFocus &&
+        target instanceof HTMLElement &&
+        target.closest("button, a, [role='button'], [role='menuitem']") !== null;
 
-      if (event.code === "Space" && currentStationRef.current) {
+      if (event.code === "Space") {
+        if (keyboardFocusedControl) return;
         event.preventDefault();
-        togglePlay();
+        if (target instanceof HTMLElement && target !== document.body) {
+          target.blur();
+        }
+        if (currentStationRef.current) togglePlay();
+        return;
+      }
+      if (event.shiftKey) return;
+
+      switch (event.key.toLowerCase()) {
+        case "n":
+          event.preventDefault();
+          playNext();
+          break;
+        case "p":
+          event.preventDefault();
+          playPrevious();
+          break;
+        case "s":
+          event.preventDefault();
+          surprise();
+          break;
       }
     };
 
+    window.addEventListener("pointerdown", handlePointerDown, true);
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [togglePlay]);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown, true);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [togglePlay, playNext, playPrevious, surprise]);
 
   // Lock screen, notification and headphone-button controls.
   const actionsRef = useRef({ togglePlay, stopPlayback, playNext, playPrevious });
@@ -926,6 +1000,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       sleepEndsAt,
       playStation,
       playRandom,
+      surprise,
+      setSurprisePool,
       togglePlay,
       playNext,
       playPrevious,
@@ -953,6 +1029,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       sleepEndsAt,
       playStation,
       playRandom,
+      surprise,
+      setSurprisePool,
       togglePlay,
       playNext,
       playPrevious,

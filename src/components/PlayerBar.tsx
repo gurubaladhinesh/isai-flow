@@ -281,6 +281,7 @@ export function PlayerBar() {
             disabled={!canSkip}
             className={`${skipButtonClass} hidden sm:flex`}
             aria-label="Previous station"
+            title="Previous station (P)"
           >
             <SkipBack className="h-4 w-4 fill-current" />
           </button>
@@ -306,6 +307,7 @@ export function PlayerBar() {
             disabled={!canSkip}
             className={skipButtonClass}
             aria-label="Next station"
+            title="Next station (N)"
           >
             <SkipForward className="h-4 w-4 fill-current" />
           </button>

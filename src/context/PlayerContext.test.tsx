@@ -425,22 +425,102 @@ describe("pause and resume", () => {
     expect(player.isPlaying).toBe(false);
   });
 
-  it("toggles with the Space key, except while typing or on a button", async () => {
+  it("toggles with the Space key, except while typing", async () => {
     const { audio } = setup();
     await play(makeStation());
     await fire(audio, "playing");
 
-    fireEvent.keyDown(window, { code: "Space" });
+    fireEvent.keyDown(window, { code: "Space", key: " " });
     expect(player.isPlaying).toBe(false);
 
     const input = document.createElement("input");
-    const button = document.createElement("button");
-    document.body.append(input, button);
-    fireEvent.keyDown(input, { code: "Space" });
-    fireEvent.keyDown(button, { code: "Space" });
+    document.body.append(input);
+    fireEvent.keyDown(input, { code: "Space", key: " " });
     expect(player.isPlaying).toBe(false);
     input.remove();
+  });
+
+  it("plays or pauses with Space even after a different button was clicked", async () => {
+    const { audio } = setup();
+    await play(makeStation());
+    await fire(audio, "playing");
+
+    const button = document.createElement("button");
+    const onClick = vi.fn();
+    button.addEventListener("click", onClick);
+    document.body.append(button);
+    button.focus();
+    fireEvent.pointerDown(button);
+    const event = new KeyboardEvent("keydown", {
+      code: "Space",
+      key: " ",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      button.dispatchEvent(event);
+    });
+    expect(player.isPlaying).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).not.toBe(button);
     button.remove();
+  });
+
+  it("leaves Space to a button reached with the keyboard", async () => {
+    const { audio } = setup();
+    await play(makeStation());
+    await fire(audio, "playing");
+
+    const button = document.createElement("button");
+    document.body.append(button);
+    fireEvent.keyDown(window, { key: "Tab" });
+    button.focus();
+    fireEvent.keyDown(button, { code: "Space", key: " " });
+    expect(player.isPlaying).toBe(true);
+    button.remove();
+  });
+});
+
+describe("keyboard shortcuts", () => {
+  it("N and P move through the queue", async () => {
+    setup();
+    const [a, b, c] = [makeStation(), makeStation(), makeStation()];
+    await play(a, [a, b, c]);
+
+    fireEvent.keyDown(window, { key: "n" });
+    expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+
+    fireEvent.keyDown(window, { key: "p" });
+    fireEvent.keyDown(window, { key: "P" });
+    expect(player.currentStation?.stationuuid).toBe(c.stationuuid);
+  });
+
+  it("ignores shortcuts with modifier keys or while typing", async () => {
+    setup();
+    const [a, b] = [makeStation(), makeStation()];
+    await play(a, [a, b]);
+
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "n", metaKey: true });
+    const input = document.createElement("input");
+    document.body.append(input);
+    fireEvent.keyDown(input, { key: "n" });
+    input.remove();
+    expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+  });
+
+  it("S plays a surprise from the page's pool", async () => {
+    setup();
+    const pool = [makeStation(), makeStation()];
+    act(() => player.setSurprisePool(pool));
+
+    fireEvent.keyDown(window, { key: "s" });
+    await advance();
+
+    expect(pool.map((s) => s.stationuuid)).toContain(
+      player.currentStation?.stationuuid,
+    );
+    expect(player.shuffle).toBe(true);
   });
 });
 

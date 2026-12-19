@@ -92,7 +92,7 @@ export function StationsPageClient({
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ visibleCount, query, filterId });
-  const { favoriteStations, playRandom } = usePlayer();
+  const { favoriteStations, playRandom, setSurprisePool } = usePlayer();
 
   const trimmedQuery = query.trim();
 
@@ -308,10 +308,14 @@ export function StationsPageClient({
     scrollToCatalog();
   };
 
-  const handleSurprise = () => {
-    const pool = filteredStations.length > 0 ? filteredStations : stations;
-    playRandom(pool);
-  };
+  const surprisePool = filteredStations.length > 0 ? filteredStations : stations;
+  const handleSurprise = () => playRandom(surprisePool);
+
+  // The S shortcut picks from the same stations as the Surprise me button.
+  useEffect(() => {
+    setSurprisePool(surprisePool);
+    return () => setSurprisePool(null);
+  }, [surprisePool, setSurprisePool]);
 
   const resultsLabel = `${filteredStations.length} station${filteredStations.length === 1 ? "" : "s"}`;
   const resultsDescription = trimmedQuery
@@ -373,7 +377,7 @@ export function StationsPageClient({
             disabled={stations.length === 0}
             className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-2xl border border-[var(--warm)]/40 bg-[var(--warm-soft)] px-3.5 text-sm font-medium text-[var(--warm)] transition hover:bg-[var(--warm)]/25 disabled:opacity-40 sm:px-4"
             aria-label="Surprise me: play a random station"
-            title="Play a random station"
+            title="Play a random station (S)"
           >
             <Shuffle className="h-4 w-4" />
             <span className="hidden sm:inline">Surprise me</span>
