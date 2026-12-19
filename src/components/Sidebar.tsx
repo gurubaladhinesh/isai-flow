@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Clock, Heart, Library, Link2 } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
+import { InstallAppButton } from "@/src/components/InstallApp";
 import { getStationUrl } from "@/src/lib/slug";
 import { smoothScrollIntoView } from "@/src/lib/scroll";
 import { getStationDisplayName, type Station } from "@/src/lib/station";
@@ -122,6 +123,7 @@ export function Sidebar() {
           <Link2 className="h-4 w-4" />
           <span>Stream links</span>
         </Link>
+        <InstallAppButton />
       </nav>
 
       <div className="mt-8 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">

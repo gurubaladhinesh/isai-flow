@@ -33,6 +33,19 @@ interface PlayerContextValue {
   errorMessage: string | null;
   /** Number of stations next/previous move through. */
   queueLength: number;
+  /** Whether next/previous can move anywhere (queue, or shuffle). */
+  canSkip: boolean;
+  /**
+   * Shuffle ("Surprise me" mode): next — in the app, on the lock screen,
+   * in the notification, in a car or on headphones — plays a random
+   * station, and previous goes back to the one before.
+   */
+  shuffle: boolean;
+  toggleShuffle: () => void;
+  /** True when the browser can send audio to a Cast / AirPlay device. */
+  castAvailable: boolean;
+  /** Opens the browser's Cast / AirPlay device picker. */
+  openCastPicker: () => void;
   /** When the sleep timer stops playback (ms timestamp), or null. */
   sleepEndsAt: number | null;
   /** Plays `station`. `queue` is the list next/previous move through. */
@@ -81,6 +94,10 @@ const RANDOM_CONNECT_TIMEOUT_MS = 8_000;
 const RETRY_DELAY_MS = 1_500;
 // How many random stations "Surprise me" tries before showing an error.
 const RANDOM_TRIES = 3;
+// How many stations shuffle remembers for the previous button.
+const SHUFFLE_HISTORY_LIMIT = 50;
+// Matches ALL_TAMIL_STATIONS_LIMIT on the server.
+const CATALOGUE_LIMIT = 1000;
 
 function prefersNativeHls(audio: HTMLAudioElement) {
   if (!audio.canPlayType("application/vnd.apple.mpegurl")) return false;
@@ -192,6 +209,14 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   // For http-only stations: the stream plays when opened in its own tab.
   const [errorStreamUrl, setErrorStreamUrl] = useState<string | null>(null);
   const [queueLength, setQueueLength] = useState(0);
+  const [shuffle, setShuffleState] = useState(false);
+  const shuffleRef = useRef(false);
+  // Stations shuffle picks from: the last Surprise me pool, or the queue.
+  const shufflePoolRef = useRef<Station[]>([]);
+  const [shufflePoolSize, setShufflePoolSize] = useState(0);
+  // Stations shuffle moved away from, so "previous" can go back.
+  const shuffleHistoryRef = useRef<Station[]>([]);
+  const [castAvailable, setCastAvailable] = useState(false);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeIdRef = useRef(0);
@@ -513,17 +538,57 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     startRandomRef.current = startRandom;
   }, [startRandom]);
 
+  const setShuffle = useCallback((value: boolean) => {
+    shuffleRef.current = value;
+    setShuffleState(value);
+  }, []);
+
+  const setShufflePool = useCallback((pool: Station[]) => {
+    shufflePoolRef.current = pool;
+    setShufflePoolSize(pool.length);
+  }, []);
+
   const playRandom = useCallback(
     (pool: Station[]) => {
       if (pool.length === 0) return;
+      // Surprise me turns on shuffle, so the next button (including the one
+      // in the phone's notification) gives another surprise.
+      setShufflePool(pool);
+      setShuffle(true);
       randomRef.current = { pool, tried: new Set() };
       if (!startRandom()) {
         randomRef.current = null;
         startStation(pool[0], pool);
       }
     },
-    [startRandom, startStation],
+    [startRandom, startStation, setShuffle, setShufflePool],
   );
+
+  const toggleShuffle = useCallback(() => {
+    if (shuffleRef.current) {
+      setShuffle(false);
+      shuffleHistoryRef.current = [];
+      return;
+    }
+    setShuffle(true);
+    if (shufflePoolRef.current.length < 2) {
+      setShufflePool(queueRef.current);
+    }
+    if (shufflePoolRef.current.length >= 2) return;
+    // Opened from a single station page: shuffle through the whole catalogue.
+    void fetch(`/api/stations?limit=${CATALOGUE_LIMIT}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { stations?: unknown } | null) => {
+        const list = Array.isArray(data?.stations) ? data.stations : [];
+        const stations = list.filter(isStationLike).map(toStation);
+        if (stations.length >= 2 && shufflePoolRef.current.length < 2) {
+          setShufflePool(stations);
+        }
+      })
+      .catch(() => {
+        // Offline: shuffle stays on and uses whatever pool there is.
+      });
+  }, [setShuffle, setShufflePool]);
 
   const togglePlay = useCallback(() => {
     const station = currentStationRef.current;
@@ -544,6 +609,28 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const step = useCallback(
     (direction: 1 | -1) => {
+      if (shuffleRef.current) {
+        const current = currentStationRef.current;
+        if (direction === -1) {
+          const previous = shuffleHistoryRef.current.pop();
+          if (previous) {
+            playStation(previous);
+            return;
+          }
+        }
+        const pool = shufflePoolRef.current;
+        if (direction === 1 && pool.length >= 2) {
+          if (current) {
+            shuffleHistoryRef.current = [
+              ...shuffleHistoryRef.current,
+              current,
+            ].slice(-SHUFFLE_HISTORY_LIMIT);
+          }
+          randomRef.current = { pool, tried: new Set() };
+          if (!startRandomRef.current()) randomRef.current = null;
+          return;
+        }
+      }
       const queue = queueRef.current;
       if (queue.length < 2) return;
       const index = queue.findIndex(
@@ -704,13 +791,16 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: getStationDisplayName(currentStation.name),
         artist: `Live · ${getStationPlace(currentStation)}`,
-        album: "Isai Flow – Tamil Radio",
+        // Tells the listener what ⏭ does on the lock screen or car display.
+        album: shuffle
+          ? "Isai Flow · Shuffle: ⏭ for a surprise"
+          : "Isai Flow – Tamil Radio",
         artwork: [{ src: getArtworkUrl(currentStation), sizes: "512x512" }],
       });
     } catch {
       // MediaMetadata unsupported
     }
-  }, [currentStation]);
+  }, [currentStation, shuffle]);
 
   useEffect(() => {
     if (!("mediaSession" in navigator)) return;
@@ -766,6 +856,58 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     [destroyHls, clearConnectTimer],
   );
 
+  const canSkip =
+    Boolean(currentStation) &&
+    (queueLength > 1 || (shuffle && shufflePoolSize > 1));
+
+  // Cast (Chromecast) and AirPlay through the Remote Playback API. HLS
+  // streams play through Media Source and can't be cast; the picker then
+  // explains that itself.
+  useEffect(() => {
+    const audio = audioRef.current as
+      | (HTMLAudioElement & { remote?: RemotePlayback })
+      | null;
+    const remote = audio?.remote;
+    if (!remote || typeof remote.watchAvailability !== "function") return;
+    let watchId: number | null = null;
+    remote
+      .watchAvailability((available) => setCastAvailable(available))
+      .then((id) => {
+        watchId = id;
+      })
+      .catch(() => {
+        // Availability can't be watched here (desktop Chrome with
+        // preload=none, for one); the picker still works on a tap.
+        setCastAvailable(true);
+      });
+    return () => {
+      if (watchId !== null) remote.cancelWatchAvailability(watchId).catch(() => {});
+    };
+  }, []);
+
+  const openCastPicker = useCallback(() => {
+    const audio = audioRef.current as
+      | (HTMLAudioElement & {
+          remote?: RemotePlayback;
+          webkitShowPlaybackTargetPicker?: () => void;
+        })
+      | null;
+    if (!audio) return;
+    if (typeof audio.webkitShowPlaybackTargetPicker === "function") {
+      audio.webkitShowPlaybackTargetPicker();
+      return;
+    }
+    audio.remote?.prompt().catch((error: unknown) => {
+      const name = error instanceof DOMException ? error.name : "";
+      if (name === "NotAllowedError" || name === "AbortError") return;
+      notify({
+        message: currentStationRef.current
+          ? "This station can't be sent to a Cast or AirPlay device. Try another, or connect over Bluetooth."
+          : "Play a station first, then cast it.",
+      });
+    });
+  }, [notify]);
+
   const value: PlayerContextValue = useMemo(
     () => ({
       currentStation,
@@ -776,6 +918,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       favoriteStations,
       errorMessage,
       queueLength,
+      canSkip,
+      shuffle,
+      toggleShuffle,
+      castAvailable,
+      openCastPicker,
       sleepEndsAt,
       playStation,
       playRandom,
@@ -798,6 +945,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       favoriteStations,
       errorMessage,
       queueLength,
+      canSkip,
+      shuffle,
+      toggleShuffle,
+      castAvailable,
+      openCastPicker,
       sleepEndsAt,
       playStation,
       playRandom,
@@ -820,6 +972,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         ref={audioRef}
         className="hidden"
         preload="none"
+        x-webkit-airplay="allow"
         onError={handleAudioError}
         onWaiting={() => setIsBuffering(true)}
         onPlaying={handlePlaying}
