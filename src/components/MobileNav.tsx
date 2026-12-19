@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BookOpen, Clock, Heart, Library, Link2, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePlayer } from "@/src/context/PlayerContext";
+import { InstallAppButton } from "@/src/components/InstallApp";
 import { getStationDisplayName } from "@/src/lib/station";
 
 export function MobileNav() {
@@ -87,6 +88,7 @@ export function MobileNav() {
                 <Link2 className="h-4 w-4 text-[var(--accent-bright)]" />
                 Stream links
               </Link>
+              <InstallAppButton />
             </nav>
 
             <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">

@@ -533,6 +533,90 @@ describe("Surprise me", () => {
   });
 });
 
+describe("shuffle", () => {
+  it("Surprise me turns shuffle on, so next (also on the lock screen) gives another surprise", async () => {
+    const { audio } = setup();
+    const pool = Array.from({ length: 5 }, () => makeStation());
+
+    act(() => player.playRandom(pool));
+    await advance();
+    await fire(audio, "playing");
+    expect(player.shuffle).toBe(true);
+    expect(player.canSkip).toBe(true);
+    const first = player.currentStation;
+
+    await act(async () =>
+      mediaHandlers.get("nexttrack")?.({ action: "nexttrack" }),
+    );
+    await advance();
+    const second = player.currentStation;
+    expect(second?.stationuuid).not.toBe(first?.stationuuid);
+    expect(pool.map((s) => s.stationuuid)).toContain(second?.stationuuid);
+    expect(
+      (fakeMediaSession.metadata as FakeMediaMetadata).init.album,
+    ).toMatch(/Shuffle/);
+
+    // Previous goes back to the station before the surprise.
+    await act(async () =>
+      mediaHandlers.get("previoustrack")?.({ action: "previoustrack" }),
+    );
+    expect(player.currentStation?.stationuuid).toBe(first?.stationuuid);
+  });
+
+  it("turning shuffle off restores normal next/previous", async () => {
+    setup();
+    const [a, b, c] = [makeStation(), makeStation(), makeStation()];
+    act(() => player.playRandom([a, b, c]));
+    await advance();
+    act(() => player.toggleShuffle());
+    expect(player.shuffle).toBe(false);
+
+    await play(a, [a, b, c]);
+    act(() => player.playNext());
+    await advance();
+    expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+  });
+
+  it("shuffles through the current list when switched on by hand", async () => {
+    setup();
+    const queue = Array.from({ length: 4 }, () => makeStation());
+    await play(queue[0], queue);
+
+    act(() => player.toggleShuffle());
+    expect(player.shuffle).toBe(true);
+    act(() => player.playNext());
+    await advance();
+    expect(player.currentStation?.stationuuid).not.toBe(queue[0].stationuuid);
+    expect(queue.map((s) => s.stationuuid)).toContain(
+      player.currentStation?.stationuuid,
+    );
+  });
+
+  it("loads the whole catalogue when switched on from a single station", async () => {
+    const catalogue = Array.from({ length: 3 }, () => makeStation());
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ stations: catalogue }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    setup();
+    const only = makeStation();
+    await play(only);
+    expect(player.canSkip).toBe(false);
+
+    act(() => player.toggleShuffle());
+    await advance();
+    expect(fetchMock).toHaveBeenCalledWith("/api/stations?limit=1000");
+    expect(player.canSkip).toBe(true);
+
+    act(() => player.playNext());
+    await advance();
+    expect(catalogue.map((s) => s.stationuuid)).toContain(
+      player.currentStation?.stationuuid,
+    );
+  });
+});
+
 describe("HLS streams", () => {
   function hlsStation() {
     return makeStation({

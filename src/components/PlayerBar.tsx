@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
+  Cast,
   Moon,
   Pause,
   Play,
+  Shuffle,
   SkipBack,
   SkipForward,
   Volume2,
@@ -148,7 +150,11 @@ export function PlayerBar() {
     togglePlay,
     playNext,
     playPrevious,
-    queueLength,
+    canSkip,
+    shuffle,
+    toggleShuffle,
+    castAvailable,
+    openCastPicker,
     volume,
     setVolume,
   } = usePlayer();
@@ -177,7 +183,6 @@ export function PlayerBar() {
   const displayName = currentStation
     ? getStationDisplayName(currentStation.name)
     : null;
-  const canSkip = Boolean(currentStation) && queueLength > 1;
   const live = Boolean(isPlaying && currentStation && !isBuffering);
 
   const skipButtonClass =
@@ -252,6 +257,26 @@ export function PlayerBar() {
 
           <button
             type="button"
+            onClick={toggleShuffle}
+            aria-pressed={shuffle}
+            className={`h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/5 ${
+              shuffle
+                ? "flex text-[var(--accent-bright)]"
+                : // On the narrowest phones, leave room for the station name.
+                  "hidden text-[var(--muted)] hover:text-[var(--text)] min-[380px]:flex"
+            }`}
+            aria-label="Shuffle: next plays a surprise station"
+            title={
+              shuffle
+                ? "Shuffle on: next (also on the lock screen and notification) plays a surprise station"
+                : "Shuffle: make next play a surprise station"
+            }
+          >
+            <Shuffle className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={playPrevious}
             disabled={!canSkip}
             className={`${skipButtonClass} hidden sm:flex`}
@@ -291,6 +316,17 @@ export function PlayerBar() {
         </div>
 
         <div className="flex flex-none items-center justify-end gap-1 sm:flex-1 sm:gap-2">
+          {castAvailable ? (
+            <button
+              type="button"
+              onClick={openCastPicker}
+              className="hidden h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-white/5 hover:text-[var(--text)] min-[400px]:flex"
+              aria-label="Play on a TV or speaker (Cast / AirPlay)"
+              title="Play on a TV or speaker (Cast / AirPlay)"
+            >
+              <Cast className="h-4 w-4" />
+            </button>
+          ) : null}
           <SleepTimer />
 
           <div className="hidden items-center gap-3 sm:flex">

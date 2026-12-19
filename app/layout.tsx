@@ -7,6 +7,8 @@ import { PlayerBar } from "@/src/components/PlayerBar";
 import { MobileNav } from "@/src/components/MobileNav";
 import { Footer } from "@/src/components/Footer";
 import { GoogleAnalytics } from "@/src/components/GoogleAnalytics";
+import { InstallBanner } from "@/src/components/InstallApp";
+import { ServiceWorkerRegister } from "@/src/components/ServiceWorkerRegister";
 import { SITE_NAME, SITE_URL } from "@/src/lib/site";
 import { buildWebsiteJsonLd } from "@/src/lib/seo";
 
@@ -145,8 +147,10 @@ export default function RootLayout({ children }: RootLayoutProps) {
               </div>
             </main>
           </div>
+          <InstallBanner />
           <PlayerBar />
         </PlayerProvider>
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

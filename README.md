@@ -27,7 +27,9 @@ Isai Flow is a single-page **Tamil internet radio** web app built with **Next.js
 - Genre pages (film songs, FM, retro, devotional, Carnatic, news, comedy) and location pages, matched on station names as well as tags.
 - Persistent player with:
   - Play / pause, next / previous station, volume, sleep timer
-  - Lock-screen, notification and headphone-button controls (Media Session API)
+  - Lock-screen, notification, car-display and headphone-button controls (Media Session API)
+  - Shuffle: **Surprise me** turns it on, and from then on ⏭ (in the app, the phone notification, a car's controls or headphones) plays another surprise station; ⏮ goes back
+  - Cast / AirPlay button to play on a TV or speaker, where the browser supports it
   - Automatic fallback to a station's other stream URL, https upgrade for http streams, and a 20 s connect timeout
   - For stations that only stream over http, a link to open the stream in its own tab
   - Plays are reported to Radio Browser so its popularity ranking stays accurate
@@ -36,7 +38,7 @@ Isai Flow is a single-page **Tamil internet radio** web app built with **Next.js
 - A [stream links page](https://www.isaiflow.in/tamil-fm-radio-stream-links) listing every stream URL, with an M3U playlist for VLC and other players.
 - Old links to stations that have left the directory show similar stations instead of a dead end.
 - Google Analytics events: `station_play`, `stream_link_copy`, `stream_open_new_tab`, `playlist_download`.
-- Installable as an app (web manifest with PNG and maskable icons).
+- Installable as an app (web manifest with PNG and maskable icons, a small service worker with an offline page). An **Install app** button in the menu and a dismissable banner keep offering it after the browser's own one-time prompt; on iPhone/iPad they show the Add to Home Screen steps.
 
 ## Local Development
 
