@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getAllTamilStations, type Station } from "@/src/lib/radio-api";
 import { CategoryPage } from "@/src/components/CategoryPage";
-import { GENRES, filterByGenre, getGenre } from "@/src/lib/categories";
+import {
+  GENRES,
+  filterByGenre,
+  getGenre,
+  listStationNames,
+} from "@/src/lib/categories";
 import { SITE_NAME, SITE_URL } from "@/src/lib/site";
 
 export const revalidate = 3600;
@@ -31,9 +36,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const catalogue = await loadCatalogue();
-  const count = filterByGenre(catalogue, genre).length;
-  const title = `${genre.label} Tamil Radio – Listen Live | ${SITE_NAME}`;
-  const description = `Stream ${count > 0 ? `${count} ` : ""}live ${genre.label.toLowerCase()} Tamil radio stations online for free. ${genre.description}`;
+  const matches = filterByGenre(catalogue, genre);
+  const count = matches.length;
+  const title = `${genre.seoTitle} | ${SITE_NAME}`;
+  const description = count > 0
+    ? `Listen live to ${count} stations, including ${listStationNames(matches)}. Free in your browser, no app needed. ${genre.description}`
+    : `${genre.description} Free in your browser, no app needed.`;
   const url = `${SITE_URL}/genre/${genre.slug}`;
 
   return {

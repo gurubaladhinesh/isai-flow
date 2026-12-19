@@ -60,7 +60,7 @@ export function isStationLike(value: unknown): value is RawStation {
   );
 }
 
-const UPPERCASE_WORDS = new Set(["fm", "am", "air", "hd", "tv", "ks", "msv", "jn", "ttr", "ibc", "trt", "slbc", "sl", "ar"]);
+const UPPERCASE_WORDS = new Set(["fm", "am", "air", "hd", "tv", "ks", "msv", "jn", "ttr", "ibc", "trt", "slbc", "sl", "ar", "cir"]);
 
 /**
  * Turns slug-like names from Radio Browser ("90s-tamil-melodies",
