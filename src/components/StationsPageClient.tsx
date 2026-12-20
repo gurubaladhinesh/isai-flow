@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search, Shuffle, X } from "lucide-react";
+import { Gauge, Search, Shuffle, X } from "lucide-react";
 import type { Station } from "@/src/lib/station";
 import { StationGrid } from "@/src/components/StationGrid";
 import { readRecentStations, usePlayer } from "@/src/context/PlayerContext";
@@ -26,6 +26,13 @@ import {
   smoothScrollIntoView,
   smoothScrollTo,
 } from "@/src/lib/scroll";
+import { isLowDataStation, LOW_DATA_MAX_KBPS } from "@/src/lib/stream";
+import {
+  isLowDataOn,
+  readLowDataState,
+  saveLowDataChoice,
+  subscribeLowData,
+} from "@/src/lib/data-saver";
 
 interface StationsPageClientProps {
   /** The whole catalogue, most played first. */
@@ -39,6 +46,10 @@ const MAX_COUNTRY_CHIPS = 6;
 
 function subscribeNothing() {
   return () => {};
+}
+
+function readNoLowDataState() {
+  return "" as const;
 }
 
 interface FilterOption {
@@ -93,6 +104,14 @@ export function StationsPageClient({
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ visibleCount, query, filterId });
   const { favoriteStations, playRandom, setSurprisePool } = usePlayer();
+  // Low data: only stations at 64 kbps or less. Combines with the genre
+  // chips and search; remembered, and on by default with Data Saver.
+  const lowDataState = useSyncExternalStore(
+    subscribeLowData,
+    readLowDataState,
+    readNoLowDataState,
+  );
+  const lowData = isLowDataOn(lowDataState);
 
   const trimmedQuery = query.trim();
 
@@ -175,16 +194,22 @@ export function StationsPageClient({
   }, [stations]);
 
   const activeFilter = filterOptions.find((option) => option.id === filterId);
-  const isBrowsing = !trimmedQuery && !activeFilter;
+  const isBrowsing = !trimmedQuery && !activeFilter && !lowData;
+
+  const lowDataCount = useMemo(
+    () => stations.filter(isLowDataStation).length,
+    [stations],
+  );
 
   const filteredStations = useMemo(() => {
     let list = stations;
+    if (lowData) list = list.filter(isLowDataStation);
     if (activeFilter) list = list.filter(activeFilter.matches);
     if (trimmedQuery) {
       list = list.filter((station) => stationMatchesQuery(station, trimmedQuery));
     }
     return list;
-  }, [stations, activeFilter, trimmedQuery]);
+  }, [stations, activeFilter, trimmedQuery, lowData]);
 
   const popularStations = useMemo(
     () => stations.slice(0, POPULAR_COUNT),
@@ -308,6 +333,12 @@ export function StationsPageClient({
     scrollToCatalog();
   };
 
+  const handleLowData = () => {
+    saveLowDataChoice(!lowData);
+    setVisibleCount(pageSize);
+    scrollToCatalog();
+  };
+
   const surprisePool = filteredStations.length > 0 ? filteredStations : stations;
   const handleSurprise = () => playRandom(surprisePool);
 
@@ -317,10 +348,13 @@ export function StationsPageClient({
     return () => setSurprisePool(null);
   }, [surprisePool, setSurprisePool]);
 
-  const resultsLabel = `${filteredStations.length} station${filteredStations.length === 1 ? "" : "s"}`;
+  const resultsLabel = `${filteredStations.length}${lowData ? " low-data" : ""} station${filteredStations.length === 1 ? "" : "s"}`;
   const resultsDescription = trimmedQuery
     ? `${resultsLabel} matching “${trimmedQuery}”${activeFilter ? ` in ${activeFilter.label}` : ""}`
-    : `${resultsLabel} in ${activeFilter?.label ?? "the catalogue"}`;
+    : `${resultsLabel} in ${activeFilter?.label ?? "the catalogue"}${lowData ? ` (${LOW_DATA_MAX_KBPS} kbps or less, ~29 MB/hr at most)` : ""}`;
+  const resultsTitle = trimmedQuery
+    ? "Search results"
+    : activeFilter?.label ?? (lowData ? "Low data stations" : "Stations");
 
   const chipClass = (active: boolean) =>
     `shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
@@ -393,6 +427,29 @@ export function StationsPageClient({
             aria-label="Filter stations"
             className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
+            {lowDataCount > 0 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleLowData}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    lowData
+                      ? "border-[var(--warm)]/60 bg-[var(--warm-soft)] text-[var(--warm)]"
+                      : "border-[var(--border)] bg-white/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
+                  }`}
+                  aria-pressed={lowData}
+                  title={`Only stations at ${LOW_DATA_MAX_KBPS} kbps or less (~29 MB/hr at most), to save mobile data`}
+                >
+                  <Gauge className="h-3.5 w-3.5" />
+                  Low data
+                  <span className="ml-0.5 opacity-60">{lowDataCount}</span>
+                </button>
+                <span
+                  className="my-1 w-px shrink-0 bg-[var(--border)]"
+                  aria-hidden
+                />
+              </>
+            ) : null}
             <button
               type="button"
               onClick={() => handleFilter(null)}
@@ -414,6 +471,19 @@ export function StationsPageClient({
               </button>
             ))}
           </div>
+        ) : null}
+
+        {lowDataState === "saver" && lowDataCount > 0 ? (
+          <p className="text-xs text-[var(--muted)]">
+            Data Saver is on, so only low-data stations are shown.{" "}
+            <button
+              type="button"
+              onClick={handleLowData}
+              className="font-medium text-[var(--accent-bright)] underline-offset-2 hover:underline"
+            >
+              Show all stations
+            </button>
+          </p>
         ) : null}
       </div>
 
@@ -457,7 +527,7 @@ export function StationsPageClient({
       <section className="space-y-3">
         <SectionHeading
           id="all-stations"
-          title={isBrowsing ? "All stations" : trimmedQuery ? "Search results" : activeFilter?.label ?? "Stations"}
+          title={isBrowsing ? "All stations" : resultsTitle}
           description={
             isBrowsing
               ? `${stations.length} live Tamil stations from around the world.`

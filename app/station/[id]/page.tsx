@@ -16,7 +16,11 @@ import {
 } from "@/src/components/StationPlayControls";
 import { StationArtwork } from "@/src/components/StationArtwork";
 import { StreamLink } from "@/src/components/StreamLink";
-import { isInsecureOnly } from "@/src/lib/stream";
+import {
+  formatDataPerHour,
+  formatStreamCost,
+  isInsecureOnly,
+} from "@/src/lib/stream";
 import { StationGrid } from "@/src/components/StationGrid";
 import {
   extractStationId,
@@ -274,7 +278,7 @@ export default async function StationPage({ params }: PageProps) {
               {station.bitrate > 0 && (
                 <div className="flex items-center gap-1.5">
                   <Signal className="h-4 w-4 text-[var(--warm)]" />
-                  <span>{station.bitrate} kbps</span>
+                  <span>{formatStreamCost(station.bitrate)}</span>
                 </div>
               )}
 
@@ -367,7 +371,7 @@ export default async function StationPage({ params }: PageProps) {
             </dt>
             <dd className="mt-1 text-sm text-[var(--text)]">
               {station.bitrate > 0
-                ? `${station.bitrate} kbps stream`
+                ? `${station.bitrate} kbps stream · uses ${formatDataPerHour(station.bitrate)} of data`
                 : "Variable bitrate"}
             </dd>
           </div>

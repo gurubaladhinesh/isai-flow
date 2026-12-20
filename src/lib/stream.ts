@@ -39,3 +39,28 @@ export function isInsecureOnly(station: Station): boolean {
     urls.length > 0 && urls.every((url) => url.toLowerCase().startsWith("http:"))
   );
 }
+
+/**
+ * Rough mobile data an hour of listening uses, e.g. "~58 MB/hr" for
+ * 128 kbps; null when the bitrate is unknown.
+ */
+export function formatDataPerHour(bitrateKbps: number): string | null {
+  if (!Number.isFinite(bitrateKbps) || bitrateKbps <= 0) return null;
+  // kbps × 3600 s ÷ 8 bits per byte ÷ 1000 kB per MB.
+  const megabytes = (bitrateKbps * 3600) / 8 / 1000;
+  return `~${Math.max(1, Math.round(megabytes))} MB/hr`;
+}
+
+/** Streams at or below this bitrate count as "low data" (~29 MB/hr or less). */
+export const LOW_DATA_MAX_KBPS = 64;
+
+/** True for stations whose known bitrate is at most LOW_DATA_MAX_KBPS. */
+export function isLowDataStation(station: Station): boolean {
+  return station.bitrate > 0 && station.bitrate <= LOW_DATA_MAX_KBPS;
+}
+
+/** "128 kbps · ~58 MB/hr", or null when the bitrate is unknown. */
+export function formatStreamCost(bitrateKbps: number): string | null {
+  const perHour = formatDataPerHour(bitrateKbps);
+  return perHour ? `${bitrateKbps} kbps · ${perHour}` : null;
+}
