@@ -215,6 +215,7 @@ export function PlayerBar() {
     currentStation,
     isPlaying,
     isBuffering,
+    isReconnecting,
     isCued,
     togglePlay,
     playNext,
@@ -244,8 +245,10 @@ export function PlayerBar() {
     ? "Ready to listen"
     : isCued
       ? "Tap play to listen"
-      : isBuffering && isPlaying
-        ? "Connecting…"
+      : isReconnecting && isPlaying
+        ? "Reconnecting…"
+        : isBuffering && isPlaying
+          ? "Connecting…"
         : isPlaying
           ? "Live"
           : "Paused";

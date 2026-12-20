@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type Hls from "hls.js";
+import type { HlsConfig } from "hls.js";
 import {
   getStationDisplayName,
   getStationPlace,
@@ -33,6 +34,8 @@ interface PlayerContextValue {
   currentStation: Station | null;
   isPlaying: boolean;
   isBuffering: boolean;
+  /** True while the network dropped mid-play and the station is reconnecting. */
+  isReconnecting: boolean;
   volume: number;
   recentStations: Station[];
   favoriteStations: Station[];
@@ -119,6 +122,42 @@ const RETRY_DELAY_MS = 1_500;
 const RANDOM_TRIES = 3;
 // How many stations shuffle remembers for the previous button.
 const SHUFFLE_HISTORY_LIMIT = 50;
+// When the connection drops while a station is playing (a tunnel, a weak
+// signal), the player keeps reconnecting to it for this long, pausing
+// between tries, before it gives up.
+const RECONNECT_WINDOW_MS = 5 * 60_000;
+const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
+// A reconnect that sends no audio by then is tried again.
+const RECONNECT_CONNECT_TIMEOUT_MS = 10_000;
+// A plain (non-HLS) stream that stalls this long mid-play is reconnected.
+const STALL_TIMEOUT_MS = 8_000;
+// hls.js retries for live playlists and segments: about 30 seconds of
+// retries (1, 2, 4, 4… s apart) before it reports a fatal error.
+const HLS_RETRY = { maxNumRetry: 8, retryDelayMs: 1_000, maxRetryDelayMs: 4_000 };
+const HLS_CONFIG: Partial<HlsConfig> = {
+  // Play 20 s behind live, so about 20 s of audio is already downloaded
+  // when the network drops. When it returns, hls.js fetches the segments
+  // it missed, so nothing is skipped.
+  liveSyncDuration: 20,
+  // After a long drop, jump forward instead of staying far behind live.
+  liveMaxLatencyDuration: 60,
+  playlistLoadPolicy: {
+    default: {
+      maxTimeToFirstByteMs: 10_000,
+      maxLoadTimeMs: 20_000,
+      timeoutRetry: HLS_RETRY,
+      errorRetry: HLS_RETRY,
+    },
+  },
+  fragLoadPolicy: {
+    default: {
+      maxTimeToFirstByteMs: 10_000,
+      maxLoadTimeMs: 120_000,
+      timeoutRetry: HLS_RETRY,
+      errorRetry: HLS_RETRY,
+    },
+  },
+};
 // Matches ALL_TAMIL_STATIONS_LIMIT on the server.
 const CATALOGUE_LIMIT = 1000;
 
@@ -239,6 +278,20 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const [currentStation, setCurrentStation] = useState<Station | null>(null);
   const [isPlaying, setIsPlayingState] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
+  // True once the current station has played: a later failure is a dropped
+  // connection to reconnect, not a station that doesn't work.
+  const liveRef = useRef(false);
+  // Which of the station's links was playing, to reconnect to the same one.
+  const liveLinkRef = useRef(0);
+  const reconnectRef = useRef<{
+    since: number;
+    tries: number;
+    /** Offline: the next try waits for the browser's "online" event. */
+    waitingForNetwork: boolean;
+  } | null>(null);
+  const reconnectDeadlineRef = useRef<number | null>(null);
+  const stallTimerRef = useRef<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // For http-only stations: the stream plays when opened in its own tab.
   const [errorStreamUrl, setErrorStreamUrl] = useState<string | null>(null);
@@ -368,6 +421,112 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     () => {},
   );
 
+  const clearStallTimer = useCallback(() => {
+    if (stallTimerRef.current !== null) {
+      window.clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+  }, []);
+
+  /** Ends reconnecting, whether it worked or the listener moved on. */
+  const clearReconnect = useCallback(() => {
+    reconnectRef.current = null;
+    if (reconnectDeadlineRef.current !== null) {
+      window.clearTimeout(reconnectDeadlineRef.current);
+      reconnectDeadlineRef.current = null;
+    }
+    setIsReconnecting(false);
+  }, []);
+
+  /** Releases the stream's connection and quietly empties the player. */
+  const releaseAudio = useCallback(() => {
+    const audio = audioRef.current;
+    destroyHls();
+    if (!audio) return;
+    ignorePauseRef.current = true;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  }, [destroyHls]);
+
+  const tryReconnect = useCallback((station: Station) => {
+    const reconnect = reconnectRef.current;
+    if (!reconnect) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      // The "online" listener below tries again when the network is back.
+      reconnectRef.current = { ...reconnect, waitingForNetwork: true };
+      return;
+    }
+    reconnectRef.current = { ...reconnect, waitingForNetwork: false };
+    timedOutRef.current = false;
+    loadStreamRef.current(station, liveLinkRef.current);
+  }, []);
+
+  /**
+   * The connection dropped while the station was playing: keep the player
+   * "on", and reconnect to the same link until it plays or time runs out.
+   */
+  const scheduleReconnect = useCallback(
+    (station: Station, reason: string) => {
+      clearConnectTimer();
+      clearStallTimer();
+      const reconnect = reconnectRef.current ?? {
+        since: Date.now(),
+        tries: 0,
+        waitingForNetwork: false,
+      };
+      if (!reconnectRef.current) {
+        setIsReconnecting(true);
+        trackEvent("stream_reconnect_start", {
+          ...stationEventParams(station),
+          detail: eventDetail(reason),
+        });
+        reconnectDeadlineRef.current = window.setTimeout(() => {
+          const failed = reconnectRef.current;
+          clearReconnect();
+          if (!failed) return;
+          trackEvent("stream_reconnect_failed", {
+            ...stationEventParams(station),
+            wait_ms: Date.now() - failed.since,
+            tries: failed.tries,
+          });
+          sessionRef.current += 1;
+          clearConnectTimer();
+          releaseAudio();
+          ignorePauseRef.current = false;
+          liveRef.current = false;
+          setIsPlaying(false);
+          setIsBuffering(false);
+          setErrorMessage(
+            "Lost the connection to this station. Press play to try again.",
+          );
+          setErrorStreamUrl(null);
+        }, RECONNECT_WINDOW_MS);
+      }
+      // Old events from the dropped stream must not count against the retry.
+      const session = ++sessionRef.current;
+      releaseAudio();
+      setIsBuffering(true);
+      const delay =
+        RECONNECT_DELAYS_MS[
+          Math.min(reconnect.tries, RECONNECT_DELAYS_MS.length - 1)
+        ];
+      reconnectRef.current = { ...reconnect, tries: reconnect.tries + 1 };
+      connectTimerRef.current = window.setTimeout(() => {
+        connectTimerRef.current = null;
+        if (session === sessionRef.current) tryReconnect(station);
+      }, delay);
+    },
+    [
+      clearConnectTimer,
+      clearReconnect,
+      clearStallTimer,
+      releaseAudio,
+      setIsPlaying,
+      tryReconnect,
+    ],
+  );
+
   const handleStreamFailure = useCallback(
     (session: number, reason: string) => {
       if (session !== sessionRef.current) return;
@@ -379,6 +538,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       console.warn(
         `[Isai Flow] ${station.name}: attempt ${attemptRef.current + 1} failed (${reason})`,
       );
+      if (liveRef.current) {
+        scheduleReconnect(station, reason);
+        return;
+      }
       if (reason === "timeout") timedOutRef.current = true;
       lastFailureRef.current = reason;
 
@@ -400,7 +563,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       }
       loadStreamRef.current(station, next);
     },
-    [clearConnectTimer],
+    [clearConnectTimer, scheduleReconnect],
   );
 
   const loadStream = useCallback(
@@ -412,6 +575,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       attemptRef.current = attempt;
       destroyHls();
       clearConnectTimer();
+      clearStallTimer();
 
       if (attempt === 0) timedOutRef.current = false;
       const candidates = getStreamCandidates(
@@ -458,10 +622,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         () => handleStreamFailure(session, "timeout"),
         // An http-only station on a secure page rarely has an https twin, so
         // its https try gets the short timeout instead of a 20-second wait.
-        randomRef.current ||
-          (isInsecureOnly(station) && window.location.protocol === "https:")
-          ? RANDOM_CONNECT_TIMEOUT_MS
-          : CONNECT_TIMEOUT_MS,
+        reconnectRef.current
+          ? RECONNECT_CONNECT_TIMEOUT_MS
+          : randomRef.current ||
+              (isInsecureOnly(station) && window.location.protocol === "https:")
+            ? RANDOM_CONNECT_TIMEOUT_MS
+            : CONNECT_TIMEOUT_MS,
       );
 
       try {
@@ -477,7 +643,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
             handleStreamFailure(session, "hls.js unsupported");
             return;
           }
-          const hls = new HlsPlayer();
+          const hls = new HlsPlayer(HLS_CONFIG);
           hlsRef.current = hls;
           // Recover once from a network or media error, as hls.js
           // recommends, before treating the stream as failed.
@@ -520,7 +686,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           return;
         }
         if (error instanceof DOMException && error.name === "NotAllowedError") {
-          // The browser wants a tap first (autoplay policy).
+          // The browser wants a tap first (autoplay policy). This can also
+          // happen on a reconnect while the phone is locked.
+          clearReconnect();
+          liveRef.current = false;
           ignorePauseRef.current = false;
           setIsPlaying(false);
           setIsBuffering(false);
@@ -538,6 +707,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     },
     [
       clearConnectTimer,
+      clearReconnect,
+      clearStallTimer,
       destroyHls,
       failPendingPlay,
       handleStreamFailure,
@@ -556,11 +727,36 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     failPendingPlay("abandoned");
     sessionRef.current += 1;
     clearConnectTimer();
+    clearStallTimer();
+    clearReconnect();
+    liveRef.current = false;
     ignorePauseRef.current = false;
     audioRef.current?.pause();
     setIsPlaying(false);
     setIsBuffering(false);
-  }, [clearConnectTimer, failPendingPlay, setIsPlaying]);
+  }, [
+    clearConnectTimer,
+    clearReconnect,
+    clearStallTimer,
+    failPendingPlay,
+    setIsPlaying,
+  ]);
+
+  // Back online: reconnect now instead of waiting for the next try.
+  useEffect(() => {
+    const onOnline = () => {
+      const reconnect = reconnectRef.current;
+      const station = currentStationRef.current;
+      if (!reconnect || !station) return;
+      if (!reconnect.waitingForNetwork && connectTimerRef.current === null) {
+        return; // a reconnect is already connecting
+      }
+      clearConnectTimer();
+      tryReconnect(station);
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [clearConnectTimer, tryReconnect]);
 
   const startStation = useCallback(
     (station: Station, queue?: Station[], source?: string) => {
@@ -583,6 +779,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       }
 
       failPendingPlay("abandoned");
+      clearReconnect();
+      clearStallTimer();
+      liveRef.current = false;
       beginPendingPlay(
         station,
         source ?? (randomRef.current ? "surprise_me" : "direct"),
@@ -602,7 +801,14 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       // Called synchronously so play() runs inside the user's tap.
       void loadStream(station, 0);
     },
-    [beginPendingPlay, failPendingPlay, loadStream, setIsPlaying],
+    [
+      beginPendingPlay,
+      clearReconnect,
+      clearStallTimer,
+      failPendingPlay,
+      loadStream,
+      setIsPlaying,
+    ],
   );
 
   const playStation = useCallback(
@@ -998,6 +1204,27 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const handlePlaying = useCallback(() => {
     clearConnectTimer();
+    clearStallTimer();
+    liveRef.current = true;
+    const station = currentStationRef.current;
+    if (station) {
+      liveLinkRef.current =
+        attemptRef.current %
+        Math.max(
+          1,
+          getStreamCandidates(station, window.location.protocol === "https:")
+            .length,
+        );
+    }
+    const reconnect = reconnectRef.current;
+    if (reconnect && station) {
+      trackEvent("stream_reconnect", {
+        ...stationEventParams(station),
+        wait_ms: Date.now() - reconnect.since,
+        tries: reconnect.tries,
+      });
+    }
+    clearReconnect();
     randomRef.current = null;
     ignorePauseRef.current = false;
     setIsBuffering(false);
@@ -1015,17 +1242,19 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     }
 
     // Count the play with Radio Browser once per station per visit.
-    const station = currentStationRef.current;
     if (station && !reportedRef.current.has(station.stationuuid)) {
       reportedRef.current.add(station.stationuuid);
       void reportStationPlay(station.stationuuid);
     }
-  }, [clearConnectTimer, setIsPlaying]);
+  }, [clearConnectTimer, clearReconnect, clearStallTimer, setIsPlaying]);
 
   const handlePause = useCallback(() => {
     // Switching streams fires "pause"; only a real pause (for example from
     // the lock screen or a phone call) should update the UI.
     if (ignorePauseRef.current) return;
+    // A live stream whose connection closed "ends" (with a pause first);
+    // handleEnded reconnects it.
+    if (liveRef.current && audioRef.current?.ended) return;
     setIsPlaying(false);
     setIsBuffering(false);
   }, [setIsPlaying]);
@@ -1037,6 +1266,23 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       sessionRef.current,
       `media error ${audio.error?.code ?? ""} ${audio.error?.message ?? ""}`.trim(),
     );
+  }, [handleStreamFailure]);
+
+  const handleEnded = useCallback(() => {
+    handleStreamFailure(sessionRef.current, "stream ended");
+  }, [handleStreamFailure]);
+
+  const handleWaiting = useCallback(() => {
+    setIsBuffering(true);
+    // hls.js retries a dropped connection itself, without losing its place.
+    if (!liveRef.current || hlsRef.current || stallTimerRef.current !== null) {
+      return;
+    }
+    const session = sessionRef.current;
+    stallTimerRef.current = window.setTimeout(() => {
+      stallTimerRef.current = null;
+      handleStreamFailure(session, "stalled");
+    }, STALL_TIMEOUT_MS);
   }, [handleStreamFailure]);
 
   useEffect(
@@ -1104,6 +1350,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       currentStation,
       isPlaying,
       isBuffering,
+      isReconnecting,
       volume,
       recentStations,
       favoriteStations,
@@ -1135,6 +1382,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       currentStation,
       isPlaying,
       isBuffering,
+      isReconnecting,
       volume,
       recentStations,
       favoriteStations,
@@ -1173,7 +1421,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         preload="none"
         x-webkit-airplay="allow"
         onError={handleAudioError}
-        onWaiting={() => setIsBuffering(true)}
+        onWaiting={handleWaiting}
+        onEnded={handleEnded}
         onPlaying={handlePlaying}
         onPause={handlePause}
       />
