@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatDataPerHour,
+  formatStreamCost,
+  isLowDataStation,
   getStreamCandidates,
   isHlsStream,
   isInsecureOnly,
@@ -86,5 +89,34 @@ describe("isInsecureOnly", () => {
     expect(isInsecureOnly(makeStation({ url: "", url_resolved: "" }))).toBe(
       false,
     );
+  });
+});
+
+describe("formatDataPerHour", () => {
+  it("converts kbps to megabytes per hour", () => {
+    expect(formatDataPerHour(128)).toBe("~58 MB/hr");
+    expect(formatDataPerHour(64)).toBe("~29 MB/hr");
+    expect(formatDataPerHour(320)).toBe("~144 MB/hr");
+  });
+
+  it("is null when the bitrate is unknown", () => {
+    expect(formatDataPerHour(0)).toBeNull();
+    expect(formatDataPerHour(Number.NaN)).toBeNull();
+  });
+});
+
+describe("formatStreamCost", () => {
+  it("shows bitrate and data per hour together", () => {
+    expect(formatStreamCost(128)).toBe("128 kbps · ~58 MB/hr");
+    expect(formatStreamCost(0)).toBeNull();
+  });
+});
+
+describe("isLowDataStation", () => {
+  it("counts known bitrates up to 64 kbps", () => {
+    expect(isLowDataStation(makeStation({ bitrate: 32 }))).toBe(true);
+    expect(isLowDataStation(makeStation({ bitrate: 64 }))).toBe(true);
+    expect(isLowDataStation(makeStation({ bitrate: 96 }))).toBe(false);
+    expect(isLowDataStation(makeStation({ bitrate: 0 }))).toBe(false);
   });
 });

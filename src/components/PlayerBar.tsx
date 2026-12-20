@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { getStationUrl } from "@/src/lib/slug";
+import { formatDataPerHour } from "@/src/lib/stream";
 import {
   getStationDisplayName,
   getStationPlace,
@@ -41,6 +42,7 @@ function StationHoverCard({ station, id }: { station: Station; id: string }) {
   ]
     .filter(Boolean)
     .join(" · ");
+  const dataPerHour = formatDataPerHour(station.bitrate);
   const tags = parseStationTags(station).slice(0, 4);
 
   return (
@@ -69,6 +71,12 @@ function StationHoverCard({ station, id }: { station: Station; id: string }) {
           <div className="flex gap-2">
             <dt className="w-16 shrink-0">Quality</dt>
             <dd className="text-[var(--text)]">{quality}</dd>
+          </div>
+        ) : null}
+        {dataPerHour ? (
+          <div className="flex gap-2">
+            <dt className="w-16 shrink-0">Data</dt>
+            <dd className="text-[var(--text)]">{dataPerHour}</dd>
           </div>
         ) : null}
       </dl>
