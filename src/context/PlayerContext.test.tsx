@@ -197,6 +197,11 @@ beforeEach(() => {
     configurable: true,
   });
   vi.stubGlobal("MediaMetadata", FakeMediaMetadata);
+  // The reconnect's internet check reaches the site's server by default.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(new Response(null, { status: 200 }))),
+  );
   // Failed attempts are logged on purpose; keep test output readable.
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -822,28 +827,114 @@ describe("when the connection drops mid-play", () => {
     expect(player.isBuffering).toBe(false);
   });
 
-  it("keeps trying, further apart each time", async () => {
+  it("keeps trying, never more than 3 seconds apart", async () => {
     const { audio } = await playLive();
     defaultOutcome = "NotSupportedError";
 
     await fire(audio, "error");
-    await advance(1_000);
+    await advance(500);
     expect(playedSources).toHaveLength(1);
+    await advance(1_000);
+    expect(playedSources).toHaveLength(2);
     await advance(2_000);
-    expect(playedSources).toHaveLength(2);
-    await advance(3_999);
-    expect(playedSources).toHaveLength(2);
-    await advance(1);
     expect(playedSources).toHaveLength(3);
+    await advance(2_999);
+    expect(playedSources).toHaveLength(3);
+    await advance(1);
+    expect(playedSources).toHaveLength(4);
+    await advance(3_000);
+    expect(playedSources).toHaveLength(5);
     expect(new Set(playedSources)).toEqual(new Set(["https://a.example/live"]));
     expect(player.errorMessage).toBeNull();
   });
 
-  it("reconnects a stream that stalls for 8 seconds", async () => {
+  it("abandons a try that hangs, as one does with no internet", async () => {
+    const { audio } = await playLive();
+
+    await fire(audio, "error");
+    await advance(500);
+    expect(playedSources).toHaveLength(1);
+    // The try never plays, and a stall during it doesn't restart the clock.
+    await fire(audio, "waiting");
+    await advance(6_000);
+    await advance(1_000);
+    expect(playedSources).toHaveLength(2);
+  });
+
+  it("gives every third try longer, for a station that is slow to start", async () => {
+    const { audio } = await playLive();
+
+    await fire(audio, "error");
+    await advance(500); // try 1
+    await advance(6_000 + 1_000); // try 2
+    await advance(6_000 + 2_000); // try 3: the slow one
+    expect(playedSources).toHaveLength(3);
+    await advance(14_000);
+    expect(playedSources).toHaveLength(3);
+    await fire(audio, "playing");
+    expect(player.isReconnecting).toBe(false);
+  });
+
+  it("retries at once, with short pauses again, when the network changes", async () => {
+    const { audio } = await playLive();
+    defaultOutcome = "NotSupportedError";
+
+    await fire(audio, "error");
+    await advance(500 + 1_000 + 2_000 + 3_000);
+    expect(playedSources).toHaveLength(4);
+
+    // A try is under way on the old network; the new one replaces it.
+    await advance(3_000);
+    expect(playedSources).toHaveLength(5);
+    defaultOutcome = "start";
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await advance();
+    expect(playedSources).toHaveLength(6);
+
+    // If that fails too, the next try comes after 0.5 s, not 3 s.
+    await fire(audio, "error");
+    await advance(500);
+    expect(playedSources).toHaveLength(7);
+  });
+
+  it("retries at once when the site's server answers again after failing", async () => {
+    const { audio } = await playLive();
+    let internet = false;
+    const fetchMock = vi.fn(() =>
+      internet
+        ? Promise.resolve(new Response(null, { status: 200 }))
+        : Promise.reject(new TypeError("Failed to fetch")),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fire(audio, "error");
+    await advance(500);
+    expect(playedSources).toHaveLength(1); // this try hangs
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalled();
+    expect(fetchMock.mock.calls[0]).toEqual([
+      expect.stringMatching(/^\/favicon\.svg\?online=\d+$/),
+      expect.objectContaining({ method: "HEAD", cache: "no-store" }),
+    ]);
+
+    internet = true;
+    await advance(2_000);
+    // Replaced the hung try without waiting for its 6-second timeout.
+    expect(playedSources).toHaveLength(2);
+
+    await fire(audio, "playing");
+    const calls = fetchMock.mock.calls.length;
+    await advance(10_000);
+    expect(fetchMock.mock.calls.length).toBe(calls); // checks stop
+  });
+
+  it("reconnects a stream that stalls for 6 seconds", async () => {
     const { audio } = await playLive();
 
     await fire(audio, "waiting");
-    await advance(7_999);
+    await advance(5_999);
     expect(player.isReconnecting).toBe(false);
     await advance(1);
     expect(player.isReconnecting).toBe(true);

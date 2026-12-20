@@ -126,11 +126,21 @@ const SHUFFLE_HISTORY_LIMIT = 50;
 // signal), the player keeps reconnecting to it for this long, pausing
 // between tries, before it gives up.
 const RECONNECT_WINDOW_MS = 5 * 60_000;
-const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
-// A reconnect that sends no audio by then is tried again.
-const RECONNECT_CONNECT_TIMEOUT_MS = 10_000;
+// Tries stay close together (at most 3 s apart), so playback resumes soon
+// after the internet is back even when the browser never says so (a phone
+// hotspot or Wi-Fi that stays connected but has no internet).
+const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 3_000];
+// A try made while there is no internet usually hangs instead of failing,
+// so it is abandoned quickly; every third try waits longer, for a station
+// that is just slow to start.
+const RECONNECT_CONNECT_TIMEOUT_MS = 6_000;
+const RECONNECT_SLOW_CONNECT_TIMEOUT_MS = 15_000;
+// While reconnecting, the site's own server is checked this often, to see
+// when the internet is back without waiting for a hung try to time out.
+const NETWORK_CHECK_INTERVAL_MS = 2_000;
+const NETWORK_CHECK_TIMEOUT_MS = 2_000;
 // A plain (non-HLS) stream that stalls this long mid-play is reconnected.
-const STALL_TIMEOUT_MS = 8_000;
+const STALL_TIMEOUT_MS = 6_000;
 // hls.js retries for live playlists and segments: about 30 seconds of
 // retries (1, 2, 4, 4… s apart) before it reports a fatal error.
 const HLS_RETRY = { maxNumRetry: 8, retryDelayMs: 1_000, maxRetryDelayMs: 4_000 };
@@ -623,7 +633,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         // An http-only station on a secure page rarely has an https twin, so
         // its https try gets the short timeout instead of a 20-second wait.
         reconnectRef.current
-          ? RECONNECT_CONNECT_TIMEOUT_MS
+          ? reconnectRef.current.tries % 3 === 0
+            ? RECONNECT_SLOW_CONNECT_TIMEOUT_MS
+            : RECONNECT_CONNECT_TIMEOUT_MS
           : randomRef.current ||
               (isInsecureOnly(station) && window.location.protocol === "https:")
             ? RANDOM_CONNECT_TIMEOUT_MS
@@ -742,21 +754,60 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     setIsPlaying,
   ]);
 
-  // Back online: reconnect now instead of waiting for the next try.
-  useEffect(() => {
-    const onOnline = () => {
-      const reconnect = reconnectRef.current;
-      const station = currentStationRef.current;
-      if (!reconnect || !station) return;
-      if (!reconnect.waitingForNetwork && connectTimerRef.current === null) {
-        return; // a reconnect is already connecting
-      }
-      clearConnectTimer();
-      tryReconnect(station);
-    };
-    window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+  // Back online, or moved to another network (Wi-Fi to mobile data, a new
+  // cell): reconnect now, with short pauses again. A try already under way
+  // was made on the old network and would likely hang, so it is replaced.
+  const retryOnNewNetwork = useCallback(() => {
+    const reconnect = reconnectRef.current;
+    const station = currentStationRef.current;
+    if (!reconnect || !station) return;
+    reconnectRef.current = { ...reconnect, tries: 0 };
+    clearConnectTimer();
+    tryReconnect(station);
   }, [clearConnectTimer, tryReconnect]);
+
+  useEffect(() => {
+    const onNetworkChange = retryOnNewNetwork;
+    const connection = (navigator as Navigator & { connection?: EventTarget })
+      .connection;
+    window.addEventListener("online", onNetworkChange);
+    connection?.addEventListener?.("change", onNetworkChange);
+    return () => {
+      window.removeEventListener("online", onNetworkChange);
+      connection?.removeEventListener?.("change", onNetworkChange);
+    };
+  }, [retryOnNewNetwork]);
+
+  // Wi-Fi or a phone hotspot can stay connected with no internet, so the
+  // browser never says "online" again. While reconnecting, check whether
+  // this site's server answers: once it does after failing, the internet
+  // is back, so retry at once.
+  useEffect(() => {
+    if (!isReconnecting) return;
+    let checking = false;
+    let failed = false;
+    const check = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        await fetch(`/favicon.svg?online=${Date.now()}`, {
+          method: "HEAD",
+          cache: "no-store",
+          signal: AbortSignal.timeout(NETWORK_CHECK_TIMEOUT_MS),
+        });
+        if (failed) {
+          failed = false;
+          retryOnNewNetwork();
+        }
+      } catch {
+        failed = true;
+      } finally {
+        checking = false;
+      }
+    };
+    const intervalId = window.setInterval(check, NETWORK_CHECK_INTERVAL_MS);
+    return () => window.clearInterval(intervalId);
+  }, [isReconnecting, retryOnNewNetwork]);
 
   const startStation = useCallback(
     (station: Station, queue?: Station[], source?: string) => {
@@ -1274,8 +1325,14 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const handleWaiting = useCallback(() => {
     setIsBuffering(true);
-    // hls.js retries a dropped connection itself, without losing its place.
-    if (!liveRef.current || hlsRef.current || stallTimerRef.current !== null) {
+    // hls.js retries a dropped connection itself, without losing its place,
+    // and a reconnect has its own connect timeout.
+    if (
+      !liveRef.current ||
+      hlsRef.current ||
+      reconnectRef.current ||
+      stallTimerRef.current !== null
+    ) {
       return;
     }
     const session = sessionRef.current;
