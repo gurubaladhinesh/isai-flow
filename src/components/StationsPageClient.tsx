@@ -425,7 +425,9 @@ export function StationsPageClient({
           <div
             role="group"
             aria-label="Filter stations"
-            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            // Phones swipe the row sideways; on wider screens a mouse can't
+            // scroll a hidden-scrollbar row, so the chips wrap instead.
+            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible"
           >
             {lowDataCount > 0 ? (
               <>
