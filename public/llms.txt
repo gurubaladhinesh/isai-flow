@@ -9,7 +9,6 @@ Isai Flow is a premium, minimal Tamil internet radio player. It aggregates handp
 - **Global Availability:** Accessible anywhere with an internet connection.
 
 ## Development Context
-- **Repository:** https://github.com/gurubaladhinesh/isai-flow
 - **Framework:** Next.js (App Router)
 - **Styling:** Tailwind CSS
 - **API:** Integrates with Radio Browser API for station discovery.
@@ -20,4 +19,3 @@ Isai Flow is a premium, minimal Tamil internet radio player. It aggregates handp
 - [Tamil FM radio stream URLs and M3U playlist](https://www.isaiflow.in/tamil-fm-radio-stream-links)
 - [Sitemap](https://www.isaiflow.in/sitemap.xml)
 - [Robots](https://www.isaiflow.in/robots.txt)
-- [Source Code](https://github.com/gurubaladhinesh/isai-flow)
