@@ -196,17 +196,6 @@ export function Sidebar() {
           ))
         )}
       </div>
-
-      <div className="mt-auto border-t border-[var(--border)] pt-5 px-1">
-        <a
-          href="https://github.com/gurubaladhinesh/isai-flow"
-          target="_blank"
-          rel="noreferrer"
-          className="text-[11px] text-[var(--muted)] transition hover:text-[var(--warm)]"
-        >
-          Open source on GitHub
-        </a>
-      </div>
     </aside>
   );
 }

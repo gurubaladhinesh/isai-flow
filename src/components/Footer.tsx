@@ -115,14 +115,6 @@ export async function Footer() {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-xs">
         <p>© {new Date().getFullYear()} {SITE_NAME}. Free Tamil radio streaming.</p>
-        <a
-          href="https://github.com/gurubaladhinesh/isai-flow"
-          target="_blank"
-          rel="noreferrer"
-          className="transition hover:text-[var(--warm)]"
-        >
-          Open source on GitHub
-        </a>
       </div>
     </footer>
   );

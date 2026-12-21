@@ -28,7 +28,6 @@ export function buildWebsiteJsonLd() {
       "@type": "PostalAddress",
       addressCountry: "IN",
     },
-    sameAs: ["https://github.com/gurubaladhinesh/isai-flow"],
     inLanguage: "en",
     genre: ["Tamil Music", "Carnatic Music", "Tamil Film Songs", "FM Radio"],
     potentialAction: {
