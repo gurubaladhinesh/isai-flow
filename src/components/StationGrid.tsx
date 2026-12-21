@@ -42,7 +42,7 @@ const StationTile = memo(
   return (
     <div
       ref={ref}
-      className="station-tile group relative flex flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[rgba(255,255,255,0.03)] p-2.5 text-left text-xs text-[var(--text)] transition duration-300 hover:border-[var(--accent)]/50 hover:bg-[rgba(47,158,138,0.08)]"
+      className="station-tile group relative flex flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 text-left text-xs text-[var(--text)] transition duration-300 hover:border-[var(--accent)]/50 hover:bg-[rgba(47,158,138,0.08)]"
     >
       <Link
         href={getStationUrl(station)}
@@ -51,7 +51,7 @@ const StationTile = memo(
         prefetch={false}
       />
 
-      <div className="relative z-10 mb-2.5 aspect-square w-full overflow-hidden rounded-xl bg-[#15201c]">
+      <div className="relative z-10 mb-2.5 aspect-square w-full overflow-hidden rounded-xl bg-[var(--art-bg)]">
         <StationArtworkThumb
           src={station.favicon}
           alt={displayName}
@@ -111,7 +111,7 @@ const StationTile = memo(
             {getStationPlace(station)}
           </span>
           {station.bitrate ? (
-            <span className="ml-2 rounded-md border border-white/10 px-1.5 py-0.5 text-[10px]">
+            <span className="ml-2 rounded-md border border-ink/10 px-1.5 py-0.5 text-[10px]">
               {station.bitrate}
               <span className="sr-only"> kbps</span>
             </span>
@@ -143,7 +143,7 @@ export function StationGrid({
 
   if (stations.length === 0 && loadingCount === 0) {
     return (
-      <div className="flex h-40 flex-1 items-center justify-center rounded-2xl border border-dashed border-[var(--border)] bg-white/[0.02] text-sm text-[var(--muted)]">
+      <div className="flex h-40 flex-1 items-center justify-center rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] text-sm text-[var(--muted)]">
         {emptyMessage}
       </div>
     );

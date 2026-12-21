@@ -51,7 +51,7 @@ export function InstallAppButton({ className = "" }: { className?: string }) {
       <button
         type="button"
         onClick={() => void install("menu")}
-        className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium text-[var(--accent-bright)] transition hover:bg-white/5 ${className}`}
+        className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium text-[var(--accent-bright)] transition hover:bg-ink/5 ${className}`}
       >
         <Download className="h-4 w-4" />
         Install app
@@ -66,7 +66,7 @@ export function InstallAppButton({ className = "" }: { className?: string }) {
           type="button"
           onClick={() => setShowIosSteps((value) => !value)}
           aria-expanded={showIosSteps}
-          className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium text-[var(--accent-bright)] transition hover:bg-white/5"
+          className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium text-[var(--accent-bright)] transition hover:bg-ink/5"
         >
           <Download className="h-4 w-4" />
           Add to Home Screen
@@ -131,7 +131,7 @@ export function InstallBanner() {
     <div
       role="region"
       aria-label="Install Isai Flow"
-      className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-[var(--border)] bg-[#121a17]/95 p-3 text-sm shadow-xl backdrop-blur sm:bottom-28"
+      className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]/95 p-3 text-sm shadow-xl backdrop-blur sm:bottom-28"
     >
       <div className="min-w-0 flex-1">
         <div className="font-medium text-[var(--text)]">Install Isai Flow</div>
@@ -149,7 +149,7 @@ export function InstallBanner() {
           onClick={() => {
             void install("banner");
           }}
-          className="shrink-0 rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[#04110e] hover:bg-[var(--accent-bright)]"
+          className="shrink-0 rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-bright)]"
         >
           Install
         </button>
@@ -157,7 +157,7 @@ export function InstallBanner() {
       <button
         type="button"
         onClick={dismiss}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
         aria-label="Not now"
       >
         <X className="h-4 w-4" />

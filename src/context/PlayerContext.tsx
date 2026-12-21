@@ -1486,7 +1486,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       {errorMessage ? (
         <div
           role="alert"
-          className="pointer-events-none fixed inset-x-4 bottom-28 z-[60] mx-auto max-w-sm rounded-xl border border-[var(--danger)]/40 bg-[#1a1210]/95 px-4 py-3 text-center text-sm text-[#f5d0c8] shadow-lg backdrop-blur-md sm:bottom-32"
+          className="pointer-events-none fixed inset-x-4 bottom-28 z-[60] mx-auto max-w-sm rounded-xl border border-[var(--danger)]/40 bg-[#fdf0ee]/95 px-4 py-3 text-center text-sm text-[#8a2c1e] shadow-lg backdrop-blur-md sm:bottom-32"
         >
           {errorMessage}
           {errorStreamUrl ? (
@@ -1512,7 +1512,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           key={notice.id}
           role="status"
           aria-live="polite"
-          className="fixed inset-x-4 bottom-28 z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-xl border border-[var(--border)] bg-[#121a17]/95 px-4 py-3 text-sm text-[var(--text)] shadow-lg backdrop-blur-md sm:bottom-32"
+          className="fixed inset-x-4 bottom-28 z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]/95 px-4 py-3 text-sm text-[var(--text)] shadow-lg backdrop-blur-md sm:bottom-32"
         >
           <span className="min-w-0 flex-1">{notice.message}</span>
           {notice.action ? (
@@ -1522,7 +1522,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
                 notice.action?.onClick();
                 setNotice(null);
               }}
-              className="shrink-0 rounded-lg px-2 py-1 font-semibold text-[var(--accent-bright)] hover:bg-white/5"
+              className="shrink-0 rounded-lg px-2 py-1 font-semibold text-[var(--accent-bright)] hover:bg-ink/5"
             >
               {notice.action.label}
             </button>
@@ -1530,7 +1530,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="-mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
+            className="-mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
             aria-label="Dismiss"
           >
             ×

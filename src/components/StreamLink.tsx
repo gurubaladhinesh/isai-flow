@@ -25,7 +25,7 @@ export function StreamLink({ station }: { station: Station }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-black/20 px-3 py-2.5">
+      <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-ink/[0.04] px-3 py-2.5">
         <code className="min-w-0 flex-1 select-all truncate text-xs text-[var(--text)] sm:text-sm">
           {url}
         </code>
@@ -34,7 +34,7 @@ export function StreamLink({ station }: { station: Station }) {
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--border)] bg-white/5 px-4 py-2 text-sm font-medium text-[var(--text)] transition hover:border-[var(--accent)]/50"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--border)] bg-ink/5 px-4 py-2 text-sm font-medium text-[var(--text)] transition hover:border-[var(--accent)]/50"
         >
           {copied === "yes" ? (
             <Check className="h-4 w-4 text-[var(--accent-bright)]" />
@@ -59,7 +59,7 @@ export function StreamLink({ station }: { station: Station }) {
               place: "station_page",
             })
           }
-          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--border)] bg-white/5 px-4 py-2 text-sm font-medium text-[var(--muted)] transition hover:text-[var(--text)]"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--border)] bg-ink/5 px-4 py-2 text-sm font-medium text-[var(--muted)] transition hover:text-[var(--text)]"
         >
           <ExternalLink className="h-4 w-4" />
           <span>Open stream in a new tab</span>
@@ -82,7 +82,7 @@ export function PlaylistDownloadLink({
       href={href}
       download
       onClick={() => trackEvent("playlist_download", { station_count: count })}
-      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[#04110e] transition hover:bg-[var(--accent-bright)]"
+      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-bright)]"
     >
       <Download className="h-4 w-4" />
       <span>Download M3U playlist ({count} stations)</span>

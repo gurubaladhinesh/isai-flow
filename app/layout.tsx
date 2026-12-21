@@ -85,7 +85,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b1210",
+  themeColor: "#f7f9f8",
   colorScheme: "dark",
   viewportFit: "cover",
 };
@@ -126,7 +126,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
                 <div className="flex items-center justify-between md:hidden">
                   <div className="flex items-center gap-3">
                     <div
-                      className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-lg font-semibold text-[var(--accent-bright)] shadow-[0_0_24px_rgba(62,207,180,0.25)]"
+                      className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-lg font-semibold text-[var(--accent-bright)] shadow-[0_6px_18px_rgba(37,140,122,0.18)]"
                       style={{ fontFamily: "var(--font-noto-tamil), sans-serif" }}
                     >
                       {/* At this size the letter renders 1px high. */}

@@ -78,7 +78,7 @@ export function ShareButtons({ title, url }: ShareButtonsProps) {
         href={buildWhatsAppUrl(`${shareText}\n${url}`)}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#25D366]/30 bg-[#25D366]/10 px-3.5 py-2 text-xs font-medium text-[#4ade80] transition hover:bg-[#25D366]/20"
+        className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#25D366]/30 bg-[#25D366]/10 px-3.5 py-2 text-xs font-medium text-[#15803d] transition hover:bg-[#25D366]/20"
         aria-label={`Share ${title} on WhatsApp`}
       >
         <MessageCircle className="h-3.5 w-3.5" />
@@ -89,7 +89,7 @@ export function ShareButtons({ title, url }: ShareButtonsProps) {
         href={buildTwitterUrl(shareText, url)}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-white/5 px-3.5 py-2 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--text)]"
+        className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-ink/5 px-3.5 py-2 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--text)]"
         aria-label={`Share ${title} on X`}
       >
         <span className="font-semibold">𝕏</span>
@@ -99,7 +99,7 @@ export function ShareButtons({ title, url }: ShareButtonsProps) {
       <button
         type="button"
         onClick={handleCopy}
-        className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-white/5 px-3.5 py-2 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--text)]"
+        className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-ink/5 px-3.5 py-2 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--text)]"
         aria-label="Copy station link"
       >
         {copied ? (
@@ -119,7 +119,7 @@ export function ShareButtons({ title, url }: ShareButtonsProps) {
         <button
           type="button"
           onClick={handleNativeShare}
-          className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-white/5 px-3.5 py-2 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--text)] sm:hidden"
+          className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-ink/5 px-3.5 py-2 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--text)] sm:hidden"
           aria-label="Share station"
         >
           <Share2 className="h-3.5 w-3.5" />

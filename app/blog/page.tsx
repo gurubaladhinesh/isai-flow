@@ -17,7 +17,7 @@ export default function BlogIndexPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-8">
-      <header className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[rgba(18,26,23,0.55)] px-5 py-8 sm:px-8 sm:py-10">
+      <header className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[rgba(255,255,255,0.75)] px-5 py-8 sm:px-8 sm:py-10">
         <div className="pointer-events-none absolute inset-0 bg-mesh opacity-40" />
         <div className="relative max-w-2xl">
           <div className="mb-3 flex items-center gap-2 text-[var(--warm)]">
@@ -38,7 +38,7 @@ export default function BlogIndexPage() {
         {sortedPosts.map((post) => (
           <article
             key={post.slug}
-            className="group flex flex-col rounded-2xl border border-[var(--border)] bg-white/[0.02] p-5 transition hover:border-[var(--accent)]/40 hover:bg-white/[0.04]"
+            className="group flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 transition hover:border-[var(--accent)]/40 hover:bg-ink/[0.04]"
           >
             <time
               dateTime={post.publishedAt}

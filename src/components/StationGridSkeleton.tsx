@@ -5,12 +5,12 @@ interface StationGridSkeletonProps {
 
 function SkeletonTile() {
   return (
-    <div className="flex flex-col rounded-2xl border border-[var(--border)] bg-white/[0.03] p-2.5">
-      <div className="mb-2.5 aspect-square w-full animate-pulse rounded-xl bg-[#15201c]" />
-      <div className="h-3 w-24 animate-pulse rounded-full bg-white/10" />
+    <div className="flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
+      <div className="mb-2.5 aspect-square w-full animate-pulse rounded-xl bg-[var(--art-bg)]" />
+      <div className="h-3 w-24 animate-pulse rounded-full bg-ink/10" />
       <div className="mt-2 flex items-center justify-between">
-        <div className="h-2 w-16 animate-pulse rounded-full bg-white/5" />
-        <div className="h-4 w-8 animate-pulse rounded-md bg-white/5" />
+        <div className="h-2 w-16 animate-pulse rounded-full bg-ink/5" />
+        <div className="h-4 w-8 animate-pulse rounded-md bg-ink/5" />
       </div>
     </div>
   );
