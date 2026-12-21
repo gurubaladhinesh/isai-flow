@@ -15,7 +15,7 @@ export default async function HomePage() {
 
   return (
     <div className="flex h-full flex-1 flex-col gap-6 sm:gap-8">
-      <header className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[rgba(18,26,23,0.55)] px-5 py-5 sm:px-8 sm:py-10">
+      <header className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[rgba(255,255,255,0.75)] px-5 py-5 sm:px-8 sm:py-10">
         <div className="pointer-events-none absolute inset-0 bg-mesh opacity-40" />
         <div className="pointer-events-none absolute -right-16 top-0 h-56 w-56 rounded-full bg-[var(--accent)]/20 blur-3xl" />
         <div className="pointer-events-none absolute -left-10 bottom-0 h-40 w-40 rounded-full bg-[var(--warm)]/15 blur-3xl" />
@@ -23,7 +23,7 @@ export default async function HomePage() {
         <div className="relative max-w-2xl">
           <div className="mb-4 hidden items-center gap-3 md:flex">
             <div
-              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-2xl font-semibold text-[var(--accent-bright)] shadow-[0_0_32px_rgba(62,207,180,0.3)]"
+              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-2xl font-semibold text-[var(--accent-bright)] shadow-[0_6px_18px_rgba(37,140,122,0.18)]"
               style={{ fontFamily: "var(--font-noto-tamil), sans-serif" }}
             >
               இ

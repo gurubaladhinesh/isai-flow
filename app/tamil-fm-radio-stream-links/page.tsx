@@ -97,7 +97,7 @@ export default async function StreamLinksPage() {
       />
       <Breadcrumb items={breadcrumbItems} />
 
-      <header className="rounded-3xl border border-[var(--border)] bg-[rgba(18,26,23,0.55)] px-5 py-6 sm:px-8 sm:py-8">
+      <header className="rounded-3xl border border-[var(--border)] bg-[rgba(255,255,255,0.75)] px-5 py-6 sm:px-8 sm:py-8">
         <p className="text-xs uppercase tracking-[0.2em] text-[var(--warm)]">
           For VLC, Kodi, car and smart-speaker apps
         </p>
@@ -128,7 +128,7 @@ export default async function StreamLinksPage() {
             in a few minutes.
           </p>
         ) : (
-          <ol className="divide-y divide-[var(--border)] overflow-hidden rounded-3xl border border-[var(--border)] bg-white/[0.02]">
+          <ol className="divide-y divide-[var(--border)] overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)]">
             {stations.map((station) => {
               const url = getStreamUrl(station);
               const details = [
@@ -164,7 +164,7 @@ export default async function StreamLinksPage() {
         )}
       </section>
 
-      <section className="rounded-3xl border border-[var(--border)] bg-white/[0.02] p-5 sm:p-6">
+      <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h2 className="font-display text-lg font-semibold text-[var(--text)]">
           Frequently asked questions
         </h2>

@@ -52,7 +52,7 @@ export function StationPlayControls({
       <button
         type="button"
         onClick={handlePlay}
-        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-base font-semibold text-[#04110e] shadow-lg shadow-[var(--accent)]/20 transition hover:bg-[var(--accent-bright)]"
+        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--accent)]/20 transition hover:bg-[var(--accent-bright)]"
       >
         {isCurrent && isPlaying ? (
           <>
@@ -73,7 +73,7 @@ export function StationPlayControls({
         className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-medium transition ${
           favorited
             ? "border-[var(--warm)]/40 bg-[var(--warm-soft)] text-[var(--warm)]"
-            : "border-[var(--border)] bg-white/5 text-[var(--muted)] hover:text-[var(--text)]"
+            : "border-[var(--border)] bg-ink/5 text-[var(--muted)] hover:text-[var(--text)]"
         }`}
         aria-pressed={favorited}
       >
@@ -100,7 +100,7 @@ export function PlayStationButton({
     <button
       type="button"
       onClick={() => playStation(station, queue, place)}
-      className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[#04110e] transition hover:bg-[var(--accent-bright)]"
+      className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--accent-bright)]"
     >
       <CirclePlay className="h-4 w-4" />
       <span>Play {getStationDisplayName(station.name)}</span>

@@ -136,7 +136,7 @@ export default async function BlogPostPage({ params }: PageProps) {
         </p>
         <Link
           href="/"
-          className="mt-4 inline-flex min-h-10 items-center rounded-full bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-[#04110e] transition hover:bg-[var(--accent-bright)]"
+          className="mt-4 inline-flex min-h-10 items-center rounded-full bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[var(--accent-bright)]"
         >
           Open {SITE_NAME}
         </Link>

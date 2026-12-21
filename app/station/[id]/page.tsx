@@ -242,12 +242,12 @@ export default async function StationPage({ params }: PageProps) {
       />
       <Breadcrumb items={breadcrumbItems} />
 
-      <section className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[rgba(18,26,23,0.65)]">
+      <section className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[rgba(255,255,255,0.75)]">
         <div className="pointer-events-none absolute inset-0 bg-mesh opacity-30" />
         {/* On phones the artwork sits beside the name and Play comes right
             after it, so Play is on screen above the player bar. */}
         <div className="relative grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-4 p-5 sm:flex sm:flex-row sm:items-end sm:gap-6 sm:p-8">
-          <div className="relative aspect-square w-[5.5rem] overflow-hidden rounded-2xl bg-[#15201c] shadow-2xl sm:w-56 sm:rounded-3xl md:w-64">
+          <div className="relative aspect-square w-[5.5rem] overflow-hidden rounded-2xl bg-[var(--art-bg)] shadow-2xl sm:w-56 sm:rounded-3xl md:w-64">
             <StationArtwork
               src={station.favicon}
               alt={displayName}
@@ -294,7 +294,7 @@ export default async function StationPage({ params }: PageProps) {
                   <Link
                     key={tag}
                     href={`/?q=${encodeURIComponent(tag)}`}
-                    className="rounded-full border border-[var(--border)] bg-white/[0.04] px-2.5 py-1 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                    className="rounded-full border border-[var(--border)] bg-ink/[0.04] px-2.5 py-1 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
                   >
                     {tag}
                   </Link>
@@ -341,7 +341,7 @@ export default async function StationPage({ params }: PageProps) {
         </div>
       </section>
 
-      <section className="rounded-3xl border border-[var(--border)] bg-white/[0.02] p-5 sm:p-6">
+      <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h2 className="font-display text-lg font-semibold text-[var(--text)]">
           About {displayName}
         </h2>
@@ -390,7 +390,7 @@ export default async function StationPage({ params }: PageProps) {
               <Link
                 key={link.href}
                 href={link.href}
-                className="rounded-full border border-[var(--border)] bg-white/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                className="rounded-full border border-[var(--border)] bg-ink/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
               >
                 {link.label}
               </Link>
@@ -400,7 +400,7 @@ export default async function StationPage({ params }: PageProps) {
                 href={station.homepage}
                 target="_blank"
                 rel="noopener noreferrer nofollow"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-white/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-ink/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
               >
                 Station website
                 <ExternalLink className="h-3 w-3" />
@@ -413,7 +413,7 @@ export default async function StationPage({ params }: PageProps) {
       {station.url_resolved || station.url ? (
         <section
           id="stream-link"
-          className="scroll-mt-6 rounded-3xl border border-[var(--border)] bg-white/[0.02] p-5 sm:p-6"
+          className="scroll-mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"
         >
           <h2 className="font-display text-lg font-semibold text-[var(--text)]">
             {displayName} stream URL
@@ -434,7 +434,7 @@ export default async function StationPage({ params }: PageProps) {
         </section>
       ) : null}
 
-      <section className="rounded-3xl border border-[var(--border)] bg-white/[0.02] p-5 sm:p-6">
+      <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h2 className="font-display text-lg font-semibold text-[var(--text)]">
           Frequently asked questions
         </h2>

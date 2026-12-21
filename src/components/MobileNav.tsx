@@ -35,7 +35,7 @@ export function MobileNav() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-white/5 text-[var(--text)] transition hover:bg-white/10"
+        className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-ink/5 text-[var(--text)] transition hover:bg-ink/10"
         aria-label="Open menu"
       >
         <Menu className="h-5 w-5" />
@@ -49,13 +49,13 @@ export function MobileNav() {
             aria-label="Close menu"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute inset-y-0 right-0 flex w-[min(100%,20rem)] flex-col overscroll-y-contain border-l border-[var(--border)] bg-[#0d1411] p-4 shadow-2xl">
+          <div className="absolute inset-y-0 right-0 flex w-[min(100%,20rem)] flex-col overscroll-y-contain border-l border-[var(--border)] bg-[var(--bg-elevated)] p-4 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <div className="font-display text-lg font-semibold">Library</div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-white/5"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-ink/5"
                 aria-label="Close"
               >
                 <X className="h-5 w-5" />
@@ -66,7 +66,7 @@ export function MobileNav() {
               <Link
                 href="/#all-stations"
                 onClick={() => setOpen(false)}
-                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-white/5"
+                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-ink/5"
               >
                 <Library className="h-4 w-4 text-[var(--accent-bright)]" />
                 All stations
@@ -74,7 +74,7 @@ export function MobileNav() {
               <Link
                 href="/blog"
                 onClick={() => setOpen(false)}
-                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-white/5"
+                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-ink/5"
               >
                 <BookOpen className="h-4 w-4 text-[var(--accent-bright)]" />
                 Guides
@@ -83,7 +83,7 @@ export function MobileNav() {
                 href="/tamil-fm-radio-stream-links"
                 prefetch={false}
                 onClick={() => setOpen(false)}
-                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-white/5"
+                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-ink/5"
               >
                 <Link2 className="h-4 w-4 text-[var(--accent-bright)]" />
                 Stream links
@@ -103,7 +103,7 @@ export function MobileNav() {
                   <button
                     key={station.stationuuid}
                     type="button"
-                    className="flex min-h-10 w-full items-center rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-white/5"
+                    className="flex min-h-10 w-full items-center rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-ink/5"
                     onClick={() => {
                       playStation(station, favoriteStations);
                       setOpen(false);
@@ -127,7 +127,7 @@ export function MobileNav() {
                 <button
                   type="button"
                   onClick={clearRecent}
-                  className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal hover:bg-white/5 hover:text-[var(--text)]"
+                  className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal hover:bg-ink/5 hover:text-[var(--text)]"
                 >
                   Clear
                 </button>
@@ -143,7 +143,7 @@ export function MobileNav() {
                   <button
                     key={station.stationuuid}
                     type="button"
-                    className="flex min-h-10 w-full items-center rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-white/5"
+                    className="flex min-h-10 w-full items-center rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-ink/5"
                     onClick={() => {
                       playStation(station, recentStations);
                       setOpen(false);

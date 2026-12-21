@@ -16,8 +16,8 @@ export default function OpenGraphImage() {
           flexDirection: "column",
           justifyContent: "center",
           padding: "72px",
-          background: "linear-gradient(135deg, #0a100e 0%, #121a17 45%, #1a2b24 100%)",
-          color: "#e8f5f1",
+          background: "linear-gradient(135deg, #ffffff 0%, #f4f8f6 50%, #e3f3ee 100%)",
+          color: "#14211d",
         }}
       >
         <div
@@ -33,21 +33,21 @@ export default function OpenGraphImage() {
               width: "88px",
               height: "88px",
               borderRadius: "24px",
-              background: "#1f4f44",
+              background: "#d6f0ea",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               fontSize: "48px",
-              color: "#3ecfb4",
+              color: "#1f7f6e",
             }}
           >
             இ
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ fontSize: 28, color: "#d4a574", letterSpacing: "0.2em" }}>
+            <div style={{ fontSize: 28, color: "#b4652a", letterSpacing: "0.2em" }}>
               {SITE_NAME.toUpperCase()}
             </div>
-            <div style={{ fontSize: 22, color: "#8aa39a" }}>Tamil Internet Radio</div>
+            <div style={{ fontSize: 22, color: "#5f6e69" }}>Tamil Internet Radio</div>
           </div>
         </div>
         <div
@@ -56,14 +56,14 @@ export default function OpenGraphImage() {
             fontWeight: 700,
             lineHeight: 1.1,
             maxWidth: "900px",
-            background: "linear-gradient(90deg, #3ecfb4, #d4a574)",
+            background: "linear-gradient(90deg, #14211d, #1f7f6e)",
             backgroundClip: "text",
             color: "transparent",
           }}
         >
           Live Tamil radio, tuned for listening.
         </div>
-        <div style={{ marginTop: "28px", fontSize: 28, color: "#9bb5ab", maxWidth: "820px" }}>
+        <div style={{ marginTop: "28px", fontSize: 28, color: "#5f6e69", maxWidth: "820px" }}>
           Stream film hits, Carnatic, and FM stations from around the world.
         </div>
       </div>

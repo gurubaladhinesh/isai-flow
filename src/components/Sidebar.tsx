@@ -23,7 +23,7 @@ function StationListItem({
       className={`flex min-h-9 w-full items-center gap-1 rounded-lg px-1 transition ${
         isActive
           ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
-          : "text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
+          : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
       }`}
     >
       <Link
@@ -63,10 +63,10 @@ export function Sidebar() {
   const isHome = pathname === "/";
 
   return (
-    <aside className="sticky top-0 hidden h-[calc(100dvh-6rem)] w-64 flex-shrink-0 flex-col border-r border-[var(--border)] bg-[rgba(10,16,14,0.88)] px-4 py-6 text-sm backdrop-blur-xl md:flex">
+    <aside className="sticky top-0 hidden h-[calc(100dvh-6rem)] w-64 flex-shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar)] px-4 py-6 text-sm backdrop-blur-xl md:flex">
       <Link href="/" className="mb-8 flex items-center gap-3 px-1">
         <div
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-xl font-semibold text-[var(--accent-bright)] shadow-[0_0_28px_rgba(62,207,180,0.28)]"
+          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-xl font-semibold text-[var(--accent-bright)] shadow-[0_6px_18px_rgba(37,140,122,0.18)]"
           style={{ fontFamily: "var(--font-noto-tamil), sans-serif" }}
         >
           இ
@@ -94,7 +94,7 @@ export function Sidebar() {
         ) : (
           <Link
             href="/#all-stations"
-            className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-[var(--muted)] transition hover:bg-white/5 hover:text-[var(--text)]"
+            className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-[var(--muted)] transition hover:bg-ink/5 hover:text-[var(--text)]"
           >
             <Library className="h-4 w-4" />
             <span>All Stations</span>
@@ -105,7 +105,7 @@ export function Sidebar() {
           className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
             pathname.startsWith("/blog")
               ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
-              : "text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
+              : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
           }`}
         >
           <BookOpen className="h-4 w-4" />
@@ -117,7 +117,7 @@ export function Sidebar() {
           className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
             pathname.startsWith("/tamil-fm-radio-stream-links")
               ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
-              : "text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
+              : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
           }`}
         >
           <Link2 className="h-4 w-4" />
@@ -174,7 +174,7 @@ export function Sidebar() {
           <button
             type="button"
             onClick={clearRecent}
-            className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal hover:bg-white/5 hover:text-[var(--text)]"
+            className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal hover:bg-ink/5 hover:text-[var(--text)]"
           >
             Clear
           </button>

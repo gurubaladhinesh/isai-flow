@@ -17,7 +17,7 @@ export function RemovedStation({
 }) {
   return (
     <div className="flex h-full flex-1 flex-col gap-6">
-      <header className="rounded-3xl border border-[var(--border)] bg-[rgba(18,26,23,0.55)] px-5 py-6 sm:px-8 sm:py-8">
+      <header className="rounded-3xl border border-[var(--border)] bg-[rgba(255,255,255,0.75)] px-5 py-6 sm:px-8 sm:py-8">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-deep)]/40">
             <Radio className="h-6 w-6 text-[var(--accent-bright)]" />
@@ -37,14 +37,14 @@ export function RemovedStation({
         <div className="mt-5 flex flex-wrap gap-3">
           <Link
             href={`/?q=${encodeURIComponent(searchTermFor(name))}`}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[#04110e] transition hover:bg-[var(--accent-bright)]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-bright)]"
           >
             <Search className="h-4 w-4" />
             Search for “{searchTermFor(name)}”
           </Link>
           <Link
             href="/#all-stations"
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-white/5 px-5 py-2.5 text-sm font-medium text-[var(--muted)] transition hover:text-[var(--text)]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] bg-ink/5 px-5 py-2.5 text-sm font-medium text-[var(--muted)] transition hover:text-[var(--text)]"
           >
             Browse all stations
           </Link>

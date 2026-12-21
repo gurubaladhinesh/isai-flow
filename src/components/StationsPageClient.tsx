@@ -72,7 +72,7 @@ function SectionHeading({
   return (
     <div
       id={id}
-      className="section-heading sticky top-0 z-20 -mx-1 scroll-mt-4 border-b border-[var(--border)]/40 bg-[#0b1210]/95 px-1 py-2.5"
+      className="section-heading sticky top-0 z-20 -mx-1 scroll-mt-4 border-b border-[var(--border)]/40 bg-[var(--bg)]/95 px-1 py-2.5"
     >
       <h2 className="font-display text-lg font-semibold">{title}</h2>
       <p className="text-sm text-[var(--muted)]">{description}</p>
@@ -360,7 +360,7 @@ export function StationsPageClient({
     `shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
       active
         ? "border-[var(--accent)]/60 bg-[var(--accent)]/20 text-[var(--accent-bright)]"
-        : "border-[var(--border)] bg-white/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
+        : "border-[var(--border)] bg-ink/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
     }`;
 
   return (
@@ -387,14 +387,14 @@ export function StationsPageClient({
                 }
               }}
               placeholder="Search stations, cities, or tags…"
-              className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-white/[0.04] py-3 pl-10 pr-11 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--accent)]/60 focus:bg-white/[0.06]"
+              className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-ink/[0.04] py-3 pl-10 pr-11 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--accent)]/60 focus:bg-ink/[0.06]"
               aria-label="Search stations"
             />
             {query ? (
               <button
                 type="button"
                 onClick={() => handleQueryChange("")}
-                className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
+                className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
                 aria-label="Clear search"
               >
                 <X className="h-4 w-4" />
@@ -437,7 +437,7 @@ export function StationsPageClient({
                   className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
                     lowData
                       ? "border-[var(--warm)]/60 bg-[var(--warm-soft)] text-[var(--warm)]"
-                      : "border-[var(--border)] bg-white/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
+                      : "border-[var(--border)] bg-ink/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
                   }`}
                   aria-pressed={lowData}
                   title={`Only stations at ${LOW_DATA_MAX_KBPS} kbps or less (~29 MB/hr at most), to save mobile data`}

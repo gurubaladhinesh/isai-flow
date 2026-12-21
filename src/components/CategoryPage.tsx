@@ -40,7 +40,7 @@ export function CategoryPage({
       />
       <Breadcrumb items={breadcrumbItems} />
 
-      <header className="rounded-3xl border border-[var(--border)] bg-[rgba(18,26,23,0.55)] px-5 py-6 sm:px-8 sm:py-8">
+      <header className="rounded-3xl border border-[var(--border)] bg-[rgba(255,255,255,0.75)] px-5 py-6 sm:px-8 sm:py-8">
         <p className="text-xs uppercase tracking-[0.2em] text-[var(--warm)]">
           {eyebrow}
         </p>
@@ -76,7 +76,7 @@ export function CategoryPage({
             <Link
               key={item.href}
               href={item.href}
-              className="rounded-full border border-[var(--border)] bg-white/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
+              className="rounded-full border border-[var(--border)] bg-ink/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
             >
               {item.label}
             </Link>
