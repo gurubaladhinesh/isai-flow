@@ -34,6 +34,12 @@ export async function Footer() {
             stations, film hits, devotional and Carnatic music from India,
             Sri Lanka, Singapore, Canada and beyond.
           </p>
+          <Link
+            href="/about"
+            className="mt-2 inline-block font-medium text-[var(--accent-bright)] hover:underline"
+          >
+            More about {SITE_NAME}
+          </Link>
         </div>
 
         <div>
