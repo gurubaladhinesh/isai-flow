@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, Clock, Heart, Library, Link2, Menu, X } from "lucide-react";
+import { BookOpen, Clock, Heart, Info, Library, Link2, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { InstallAppButton } from "@/src/components/InstallApp";
@@ -87,6 +87,14 @@ export function MobileNav() {
               >
                 <Link2 className="h-4 w-4 text-[var(--accent-bright)]" />
                 Stream links
+              </Link>
+              <Link
+                href="/about"
+                onClick={() => setOpen(false)}
+                className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-[var(--text)] hover:bg-ink/5"
+              >
+                <Info className="h-4 w-4 text-[var(--accent-bright)]" />
+                About
               </Link>
               <InstallAppButton />
             </nav>

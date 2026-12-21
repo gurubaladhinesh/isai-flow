@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Clock, Heart, Library, Link2 } from "lucide-react";
+import { BookOpen, Clock, Heart, Info, Library, Link2 } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { InstallAppButton } from "@/src/components/InstallApp";
 import { getStationUrl } from "@/src/lib/slug";
@@ -122,6 +122,17 @@ export function Sidebar() {
         >
           <Link2 className="h-4 w-4" />
           <span>Stream links</span>
+        </Link>
+        <Link
+          href="/about"
+          className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
+            pathname === "/about"
+              ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
+              : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
+          }`}
+        >
+          <Info className="h-4 w-4" />
+          <span>About</span>
         </Link>
         <InstallAppButton />
       </nav>
