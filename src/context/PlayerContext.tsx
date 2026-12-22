@@ -385,7 +385,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     pendingPlayRef.current = { station, source, startedAt: Date.now() };
     trackEvent("station_play_attempt", {
       ...stationEventParams(station),
-      source,
+      // Not `source`: GA4 reads that name as the session's traffic source.
+      play_source: source,
     });
   }, []);
 
@@ -396,7 +397,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       pendingPlayRef.current = null;
       trackEvent("station_play_error", {
         ...stationEventParams(pending.station),
-        source: pending.source,
+        play_source: pending.source,
         reason,
         ...(detail ? { detail: eventDetail(detail) } : {}),
         wait_ms: Date.now() - pending.startedAt,
@@ -1292,7 +1293,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       pendingPlayRef.current = null;
       trackEvent("station_play", {
         ...stationEventParams(pending.station),
-        source: pending.source,
+        play_source: pending.source,
         wait_ms: Date.now() - pending.startedAt,
       });
     }
