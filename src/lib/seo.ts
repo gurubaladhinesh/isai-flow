@@ -15,6 +15,20 @@ export function getStationOgImage(station: Station): string {
   return absoluteUrl("/station-default.svg");
 }
 
+// Google wants a raster logo of at least 112×112 px for its results.
+const LOGO_URL = absoluteUrl("/icons/icon-512.png");
+
+/** Tells Google which logo belongs to the site. */
+export function buildOrganizationJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: SITE_NAME,
+    url: SITE_URL,
+    logo: LOGO_URL,
+  };
+}
+
 export function buildWebsiteJsonLd() {
   return {
     "@context": "https://schema.org",
@@ -23,7 +37,7 @@ export function buildWebsiteJsonLd() {
     url: SITE_URL,
     description:
       "Premium Tamil internet radio streaming service featuring live Tamil FM stations, Carnatic music, and film hits from around the world.",
-    logo: absoluteUrl("/favicon.ico"),
+    logo: LOGO_URL,
     address: {
       "@type": "PostalAddress",
       addressCountry: "IN",
@@ -105,7 +119,7 @@ export function buildArticleJsonLd(post: {
       url: SITE_URL,
       logo: {
         "@type": "ImageObject",
-        url: absoluteUrl("/favicon.ico"),
+        url: LOGO_URL,
       },
     },
     inLanguage: "en",
