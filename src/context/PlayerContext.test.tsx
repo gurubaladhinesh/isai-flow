@@ -562,7 +562,7 @@ describe("Surprise me", () => {
   it("only ever picks definitely Tamil stations, on next as well", async () => {
     setup();
     const mixed = Array.from({ length: 10 }, () =>
-      makeStation({ language: "hindi,malayalam,tamil" }),
+      makeStation({ language: "hindi,malayalam,tamil", state: "Kerala" }),
     );
     const tamil = [makeStation(), makeStation()];
     const tamilIds = tamil.map((s) => s.stationuuid);

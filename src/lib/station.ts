@@ -143,20 +143,24 @@ export function getStationLanguage(
  * Whether a station is certain to be a Tamil one, for "Surprise me". The
  * catalogue also lists stations with Tamil among several languages, which may
  * be playing something else. These count as certain: Tamil is the only
- * language listed, the station calls itself Tamil, or it lists no language but
- * is tagged Tamil.
+ * language listed, the station calls itself Tamil, it lists Tamil among others
+ * and is in Tamil Nadu (FM Rainbow Chennai), or it lists no language but is
+ * tagged Tamil.
  */
 export function isDefinitelyTamil(
-  station: Pick<Station, "language" | "name" | "tags">,
+  station: Pick<Station, "language" | "name" | "tags" | "state">,
 ): boolean {
   if (TAMIL_NAME.test(station.name)) return true;
   const languages = station.language
     .split(",")
     .map((language) => language.trim())
     .filter(Boolean);
-  return languages.length > 0
-    ? languages.every((language) => TAMIL_NAME.test(language))
-    : TAMIL_NAME.test(station.tags);
+  if (languages.length === 0) return TAMIL_NAME.test(station.tags);
+  // Radio Browser writes the state as "Tamil Nādu".
+  const inTamilNadu = /^tamil ?nadu$/.test(normalizeText(station.state));
+  return inTamilNadu
+    ? languages.some((language) => TAMIL_NAME.test(language))
+    : languages.every((language) => TAMIL_NAME.test(language));
 }
 
 /** Short place label for tiles and the player: state, else country. */

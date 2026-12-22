@@ -100,14 +100,22 @@ describe("getStationLanguage", () => {
 });
 
 describe("isDefinitelyTamil", () => {
-  const check = (name: string, language: string, tags = "") =>
-    isDefinitelyTamil({ name, language, tags });
+  const check = (name: string, language: string, tags = "", state = "") =>
+    isDefinitelyTamil({ name, language, tags, state });
 
   it("accepts stations that are only, or call themselves, Tamil", () => {
     expect(check("Oli 968", "tamil")).toBe(true);
     expect(check("Catholic Radio", "tamil,தமிழ்")).toBe(true);
     expect(check("God's Blessing Tamil Radio", "english")).toBe(true);
     expect(check("Suryan FM 93.5 Chennai", "", "fm,tamil music")).toBe(true);
+  });
+
+  it("accepts mixed-language stations only when they are in Tamil Nadu", () => {
+    const rainbow = "FM Rainbow 101.4 Chennai";
+    expect(check(rainbow, "english,tamil", "fm", "Tamil Nādu")).toBe(true);
+    expect(check(rainbow, "english,tamil", "fm", "Tamilnadu")).toBe(true);
+    expect(check("AR RADIO", "malayalam,tamil", "hits", "Kerala")).toBe(false);
+    expect(check("Some FM", "english,hindi", "hits", "Tamil Nādu")).toBe(false);
   });
 
   it("rejects stations with Tamil among other languages, or no sign of it", () => {
