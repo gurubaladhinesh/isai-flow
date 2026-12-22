@@ -4,6 +4,7 @@ import {
   getStationLanguage,
   getStationPlace,
   isBlockedStation,
+  isDefinitelyTamil,
   isStationLike,
   normalizeText,
   parseStationTags,
@@ -95,6 +96,24 @@ describe("getStationLanguage", () => {
     expect(
       getStationLanguage({ name: "Radio Digital Malayali", language: "malayalam" }),
     ).toBe("Malayalam");
+  });
+});
+
+describe("isDefinitelyTamil", () => {
+  const check = (name: string, language: string, tags = "") =>
+    isDefinitelyTamil({ name, language, tags });
+
+  it("accepts stations that are only, or call themselves, Tamil", () => {
+    expect(check("Oli 968", "tamil")).toBe(true);
+    expect(check("Catholic Radio", "tamil,தமிழ்")).toBe(true);
+    expect(check("God's Blessing Tamil Radio", "english")).toBe(true);
+    expect(check("Suryan FM 93.5 Chennai", "", "fm,tamil music")).toBe(true);
+  });
+
+  it("rejects stations with Tamil among other languages, or no sign of it", () => {
+    expect(check("AR RADIO", "hindi,malayalam,tamil", "hits")).toBe(false);
+    expect(check("Akashvani Devikulam", "malayalam,tamil", "tamil")).toBe(false);
+    expect(check("Some FM", "", "hits")).toBe(false);
   });
 });
 

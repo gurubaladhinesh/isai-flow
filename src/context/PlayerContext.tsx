@@ -15,6 +15,7 @@ import type { HlsConfig } from "hls.js";
 import {
   getStationDisplayName,
   getStationPlace,
+  isDefinitelyTamil,
   isStationLike,
   toStation,
   type Station,
@@ -69,7 +70,7 @@ interface PlayerContextValue {
   cueStation: (station: Station, queue?: Station[]) => void;
   /** True while the current station is cued but has not been started. */
   isCued: boolean;
-  /** Plays a random station from `pool`, moving on if one fails. */
+  /** Plays a random, definitely Tamil station from `pool`, moving on if one fails. */
   playRandom: (pool: Station[]) => void;
   /**
    * Plays a random station from the page's surprise pool (see
@@ -913,7 +914,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   }, []);
 
   const playRandom = useCallback(
-    (pool: Station[]) => {
+    (stations: Station[]) => {
+      const pool = stations.filter(isDefinitelyTamil);
       if (pool.length === 0) return;
       // Surprise me turns on shuffle, so the next button (including the one
       // in the phone's notification) gives another surprise.
@@ -936,11 +938,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const surprise = useCallback(() => {
     const pagePool = surprisePoolRef.current;
-    if (pagePool && pagePool.length > 0) {
+    if (pagePool?.some(isDefinitelyTamil)) {
       playRandom(pagePool);
       return;
     }
-    if (queueRef.current.length >= 2) {
+    if (queueRef.current.filter(isDefinitelyTamil).length >= 2) {
       playRandom(queueRef.current);
       return;
     }
@@ -971,7 +973,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { stations?: unknown } | null) => {
         const list = Array.isArray(data?.stations) ? data.stations : [];
-        const stations = list.filter(isStationLike).map(toStation);
+        const stations = list
+          .filter(isStationLike)
+          .map(toStation)
+          .filter(isDefinitelyTamil);
         if (stations.length >= 2 && shufflePoolRef.current.length < 2) {
           setShufflePool(stations);
         }
