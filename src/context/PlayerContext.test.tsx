@@ -1204,14 +1204,14 @@ describe("play analytics", () => {
 
     await play(station);
     expect(events("station_play_attempt")).toEqual([
-      expect.objectContaining({ station_id: station.stationuuid, source: "direct" }),
+      expect.objectContaining({ station_id: station.stationuuid, play_source: "direct" }),
     ]);
     expect(events("station_play")).toHaveLength(0);
 
     await advance(2_000);
     await fire(audio, "playing");
     expect(events("station_play")).toEqual([
-      expect.objectContaining({ source: "direct", wait_ms: 2_000 }),
+      expect.objectContaining({ play_source: "direct", wait_ms: 2_000 }),
     ]);
     // Rebuffering later is not another play.
     await fire(audio, "playing");
@@ -1304,7 +1304,7 @@ describe("cueing a station page", () => {
     expect(window.gtag).toHaveBeenCalledWith(
       "event",
       "station_play_attempt",
-      expect.objectContaining({ source: "player_bar" }),
+      expect.objectContaining({ play_source: "player_bar" }),
     );
     delete window.gtag;
   });
