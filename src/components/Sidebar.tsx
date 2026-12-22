@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Clock, Heart, Info, Library, Link2 } from "lucide-react";
@@ -45,6 +46,9 @@ function StationListItem({
   );
 }
 
+/** Favorites shown before "Show all", so Recent stays in view below them. */
+const FAVORITES_PREVIEW = 3;
+
 function scrollToSection(id: string) {
   const el = document.getElementById(id);
   if (el) smoothScrollIntoView(el, "start");
@@ -62,8 +66,16 @@ export function Sidebar() {
 
   const isHome = pathname === "/";
 
+  const [showAllFavorites, setShowAllFavorites] = useState(false);
+  // One extra favorite takes no more room than the button would.
+  const canCollapseFavorites = favoriteStations.length > FAVORITES_PREVIEW + 1;
+  const visibleFavorites =
+    canCollapseFavorites && !showAllFavorites
+      ? favoriteStations.slice(0, FAVORITES_PREVIEW)
+      : favoriteStations;
+
   return (
-    <aside className="sticky top-0 hidden h-[calc(100dvh-6rem)] w-64 flex-shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--sidebar)] px-4 py-6 text-sm backdrop-blur-xl md:flex short:py-3">
+    <aside className="sticky top-0 hidden h-[calc(100dvh-6rem)] w-64 flex-shrink-0 flex-col overflow-hidden border-r border-[var(--border)] bg-[var(--sidebar)] px-4 py-6 text-sm backdrop-blur-xl md:flex short:py-3">
       <Link href="/" className="mb-8 flex shrink-0 items-center gap-3 px-1 short:mb-3">
         <div
           className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-xl font-semibold text-[var(--accent-bright)] shadow-[0_6px_18px_rgba(37,140,122,0.18)]"
@@ -137,75 +149,89 @@ export function Sidebar() {
         <InstallAppButton className="short:min-h-8" />
       </nav>
 
-      <div className="mt-8 flex shrink-0 items-center short:mt-3 gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
-        <Heart className="h-3.5 w-3.5" />
-        {isHome ? (
-          <button
-            type="button"
-            onClick={() => scrollToSection("favorites")}
-            className="hover:text-[var(--text)]"
-          >
-            Favorites
-          </button>
-        ) : (
-          <span>Favorites</span>
-        )}
-      </div>
-      <div className="scroll-fade-y mt-1 max-h-40 shrink-0 space-y-0.5 py-1.5 pr-1 short:mt-0 short:max-h-24">
-        {favoriteStations.length === 0 ? (
-          <div className="rounded-lg px-2.5 py-2 text-[11px] text-[var(--muted)]">
-            Heart a station to save it here.
-          </div>
-        ) : (
-          favoriteStations.map((station) => (
-            <StationListItem
-              key={station.stationuuid}
-              station={station}
-              isActive={currentStation?.stationuuid === station.stationuuid}
-              onPlay={() => playStation(station, favoriteStations)}
-            />
-          ))
-        )}
-      </div>
+      <div className="scroll-fade-y mt-5 min-h-0 flex-1 py-3 pr-1 short:mt-0">
+        <div className="flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
+          <Heart className="h-3.5 w-3.5" />
+          {isHome ? (
+            <button
+              type="button"
+              onClick={() => scrollToSection("favorites")}
+              className="hover:text-[var(--text)]"
+            >
+              Favorites
+            </button>
+          ) : (
+            <span>Favorites</span>
+          )}
+        </div>
+        <div className="mt-2 space-y-0.5 short:mt-1">
+          {favoriteStations.length === 0 ? (
+            <div className="rounded-lg px-2.5 py-2 text-[11px] text-[var(--muted)]">
+              Heart a station to save it here.
+            </div>
+          ) : (
+            visibleFavorites.map((station) => (
+              <StationListItem
+                key={station.stationuuid}
+                station={station}
+                isActive={currentStation?.stationuuid === station.stationuuid}
+                onPlay={() => playStation(station, favoriteStations)}
+              />
+            ))
+          )}
+          {canCollapseFavorites ? (
+            <button
+              type="button"
+              onClick={() => setShowAllFavorites((value) => !value)}
+              aria-expanded={showAllFavorites}
+              className="rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-[var(--accent-bright)] hover:bg-ink/5"
+            >
+              {showAllFavorites
+                ? "Show fewer"
+                : `Show all ${favoriteStations.length}`}
+            </button>
+          ) : null}
+        </div>
 
-      <div className="mt-6 flex shrink-0 items-center short:mt-3 gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
-        <Clock className="h-3.5 w-3.5" />
-        {isHome ? (
-          <button
-            type="button"
-            onClick={() => scrollToSection("recent")}
-            className="hover:text-[var(--text)]"
-          >
-            Recent
-          </button>
-        ) : (
-          <span>Recent</span>
-        )}
-        {recentStations.length > 0 ? (
-          <button
-            type="button"
-            onClick={clearRecent}
-            className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal hover:bg-ink/5 hover:text-[var(--text)]"
-          >
-            Clear
-          </button>
-        ) : null}
-      </div>
-      <div className="scroll-fade-y mt-1 min-h-36 flex-1 space-y-0.5 py-1.5 pr-1 short:mt-0">
-        {recentStations.length === 0 ? (
-          <div className="rounded-lg px-2.5 py-2 text-[11px] text-[var(--muted)]">
-            Stations you play will appear here.
-          </div>
-        ) : (
-          recentStations.map((station) => (
-            <StationListItem
-              key={station.stationuuid}
-              station={station}
-              isActive={currentStation?.stationuuid === station.stationuuid}
-              onPlay={() => playStation(station, recentStations)}
-            />
-          ))
-        )}
+        <div className="mt-6 flex items-center short:mt-3 gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
+          <Clock className="h-3.5 w-3.5" />
+          {isHome ? (
+            <button
+              type="button"
+              onClick={() => scrollToSection("recent")}
+              className="hover:text-[var(--text)]"
+            >
+              Recent
+            </button>
+          ) : (
+            <span>Recent</span>
+          )}
+          {recentStations.length > 0 ? (
+            <button
+              type="button"
+              onClick={clearRecent}
+              className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal hover:bg-ink/5 hover:text-[var(--text)]"
+            >
+              Clear
+            </button>
+          ) : null}
+        </div>
+        <div className="mt-2 space-y-0.5 short:mt-1">
+          {recentStations.length === 0 ? (
+            <div className="rounded-lg px-2.5 py-2 text-[11px] text-[var(--muted)]">
+              Stations you play will appear here.
+            </div>
+          ) : (
+            recentStations.map((station) => (
+              <StationListItem
+                key={station.stationuuid}
+                station={station}
+                isActive={currentStation?.stationuuid === station.stationuuid}
+                onPlay={() => playStation(station, recentStations)}
+              />
+            ))
+          )}
+        </div>
       </div>
     </aside>
   );
