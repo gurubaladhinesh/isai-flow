@@ -17,6 +17,11 @@ const DISMISS_DAYS = 14;
 // How long after the page opens the banner appears, unless a station starts
 // playing sooner.
 const BANNER_DELAY_MS = 3000;
+// The banner hides itself after this long, and stays away for a day, so it
+// doesn't sit over the page on every visit.
+const BANNER_VISIBLE_MS = 8000;
+const SHOWN_KEY = "isai-flow-install-shown";
+const SHOWN_HOURS = 24;
 
 function useInstallState() {
   return useSyncExternalStore(
@@ -83,18 +88,33 @@ export function InstallAppButton({ className = "" }: { className?: string }) {
   return null;
 }
 
-function recentlyDismissed(): boolean {
+function storedWithin(key: string, ms: number): boolean {
   try {
-    const at = Number(window.localStorage.getItem(DISMISS_KEY));
-    return Number.isFinite(at) && Date.now() - at < DISMISS_DAYS * 86_400_000;
+    const at = Number(window.localStorage.getItem(key));
+    return Number.isFinite(at) && Date.now() - at < ms;
   } catch {
     return false;
   }
 }
 
+function remember(key: string) {
+  try {
+    window.localStorage.setItem(key, String(Date.now()));
+  } catch {
+    // Storage full or blocked: applies to this visit only.
+  }
+}
+
+function recentlyDismissed(): boolean {
+  return (
+    storedWithin(DISMISS_KEY, DISMISS_DAYS * 86_400_000) ||
+    storedWithin(SHOWN_KEY, SHOWN_HOURS * 3_600_000)
+  );
+}
+
 /**
  * A small banner above the player, shown a few seconds after the page opens
- * (or as soon as a station plays). Its Install button uses the site's own
+ * (or as soon as a station plays) and hidden again a few seconds later. Its Install button uses the site's own
  * install prompt, so Chrome installs the real app rather than a home-screen
  * shortcut with a Chrome badge.
  */
@@ -115,15 +135,24 @@ export function InstallBanner() {
     setDismissed(recentlyDismissed());
   }, []);
 
-  if (dismissed || (!delayPassed && !currentStation)) return null;
-  if (installState !== "prompt" && installState !== "ios") return null;
+  const visible =
+    !dismissed &&
+    (delayPassed || currentStation !== null) &&
+    (installState === "prompt" || installState === "ios");
+
+  useEffect(() => {
+    if (!visible) return;
+    const timer = window.setTimeout(() => {
+      remember(SHOWN_KEY);
+      setDismissed(true);
+    }, BANNER_VISIBLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [visible]);
+
+  if (!visible) return null;
 
   const dismiss = () => {
-    try {
-      window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
-    } catch {
-      // Storage full or blocked: hide for this visit only.
-    }
+    remember(DISMISS_KEY);
     setDismissed(true);
   };
 

@@ -10,7 +10,7 @@ import { GoogleAnalytics } from "@/src/components/GoogleAnalytics";
 import { InstallBanner } from "@/src/components/InstallApp";
 import { ServiceWorkerRegister } from "@/src/components/ServiceWorkerRegister";
 import { SITE_NAME, SITE_URL } from "@/src/lib/site";
-import { buildWebsiteJsonLd } from "@/src/lib/seo";
+import { buildOrganizationJsonLd, buildWebsiteJsonLd } from "@/src/lib/seo";
 
 const GOOGLE_SITE_VERIFICATION = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION;
 
@@ -37,15 +37,15 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/favicon.svg?v=2", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png" },
     ],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+    apple: [{ url: "/apple-touch-icon.png?v=2", sizes: "180x180" }],
   },
   appleWebApp: {
     capable: true,
     title: SITE_NAME,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   openGraph: {
     title: `${SITE_NAME} – Listen to Tamil Radio Online | Best Live Tamil FM Stations`,
@@ -95,7 +95,7 @@ interface RootLayoutProps {
 }
 
 export default function RootLayout({ children }: RootLayoutProps) {
-  const jsonLd = buildWebsiteJsonLd();
+  const jsonLd = [buildWebsiteJsonLd(), buildOrganizationJsonLd()];
 
   return (
     <html lang="en">
