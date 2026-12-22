@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import {
+  TAMIL_NAME,
   isBlockedStation,
   toStation,
   type RawStation,
@@ -61,8 +62,6 @@ async function searchStations(query: Record<string, string>) {
   }
   return (await response.json()) as RawStation[];
 }
-
-const TAMIL_NAME = /tamil|தமிழ்/i;
 
 /**
  * Stations found by tag or name rather than language. Some popular Tamil

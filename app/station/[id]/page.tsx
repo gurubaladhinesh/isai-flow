@@ -35,6 +35,7 @@ import {
 } from "@/src/lib/similar-stations";
 import {
   getStationDisplayName,
+  getStationLanguage,
   isBlockedStation,
   parseStationTags,
 } from "@/src/lib/station";
@@ -356,7 +357,7 @@ export default async function StationPage({ params }: PageProps) {
               Language
             </dt>
             <dd className="mt-1 text-sm text-[var(--text)]">
-              {station.language || "Tamil"}
+              {getStationLanguage(station)}
             </dd>
           </div>
           <div>

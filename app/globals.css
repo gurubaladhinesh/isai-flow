@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Short windows, e.g. a laptop browser at 100% zoom with its toolbars. */
+@custom-variant short (@media (max-height: 800px));
+
 @theme {
   --color-ink: #14211d;
 }

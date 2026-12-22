@@ -112,6 +112,33 @@ export function parseStationTags(station: Pick<Station, "tags">): string[] {
     .filter(Boolean);
 }
 
+/** "Tamil" in English or Tamil script, as it appears in station names. */
+export const TAMIL_NAME = /tamil|தமிழ்/i;
+
+/**
+ * The language to show for a station. Radio Browser entries are filled in by
+ * volunteers, and some Tamil stations outside Tamil Nadu carry the local
+ * language instead ("english" for one in Maryland), so a station that calls
+ * itself Tamil, or has no language set, is shown as Tamil.
+ */
+export function getStationLanguage(
+  station: Pick<Station, "language" | "name">,
+): string {
+  const languages = station.language
+    .split(",")
+    .map((language) => language.trim())
+    .filter(Boolean);
+  const listsTamil = languages.some((language) => /tamil/i.test(language));
+  if (languages.length === 0 || (!listsTamil && TAMIL_NAME.test(station.name))) {
+    return "Tamil";
+  }
+  return languages
+    .map((language) =>
+      language.replace(/(^|\s)\p{L}/gu, (letter) => letter.toUpperCase()),
+    )
+    .join(", ");
+}
+
 /** Short place label for tiles and the player: state, else country. */
 export function getStationPlace(station: Pick<Station, "state" | "country">): string {
   return station.state || station.country || "Tamil";

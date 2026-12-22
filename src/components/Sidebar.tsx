@@ -20,7 +20,7 @@ function StationListItem({
 }) {
   return (
     <div
-      className={`flex min-h-9 w-full items-center gap-1 rounded-lg px-1 transition ${
+      className={`flex min-h-9 w-full items-center gap-1 rounded-lg px-1 short:min-h-8 transition ${
         isActive
           ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
           : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
@@ -29,7 +29,7 @@ function StationListItem({
       <Link
         href={getStationUrl(station)}
         prefetch={false}
-        className="line-clamp-1 min-w-0 flex-1 px-1.5 py-2 text-[12px]"
+        className="min-w-0 flex-1 truncate px-1.5 py-2 text-[12px]"
       >
         {getStationDisplayName(station.name)}
       </Link>
@@ -63,8 +63,8 @@ export function Sidebar() {
   const isHome = pathname === "/";
 
   return (
-    <aside className="sticky top-0 hidden h-[calc(100dvh-6rem)] w-64 flex-shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar)] px-4 py-6 text-sm backdrop-blur-xl md:flex">
-      <Link href="/" className="mb-8 flex items-center gap-3 px-1">
+    <aside className="sticky top-0 hidden h-[calc(100dvh-6rem)] w-64 flex-shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--sidebar)] px-4 py-6 text-sm backdrop-blur-xl md:flex short:py-3">
+      <Link href="/" className="mb-8 flex shrink-0 items-center gap-3 px-1 short:mb-3">
         <div
           className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-xl font-semibold text-[var(--accent-bright)] shadow-[0_6px_18px_rgba(37,140,122,0.18)]"
           style={{ fontFamily: "var(--font-noto-tamil), sans-serif" }}
@@ -81,12 +81,12 @@ export function Sidebar() {
         </div>
       </Link>
 
-      <nav className="space-y-1 px-0.5">
+      <nav className="shrink-0 space-y-1 px-0.5 short:space-y-0">
         {isHome ? (
           <button
             type="button"
             onClick={() => scrollToSection("all-stations")}
-            className="flex min-h-10 w-full items-center gap-2 rounded-lg bg-[var(--accent)]/15 px-2.5 py-2 text-sm font-medium text-[var(--accent-bright)] transition"
+            className="flex min-h-10 w-full items-center gap-2 rounded-lg short:min-h-8 short:py-1 bg-[var(--accent)]/15 px-2.5 py-2 text-sm font-medium text-[var(--accent-bright)] transition"
           >
             <Library className="h-4 w-4" />
             <span>All Stations</span>
@@ -94,7 +94,7 @@ export function Sidebar() {
         ) : (
           <Link
             href="/#all-stations"
-            className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-[var(--muted)] transition hover:bg-ink/5 hover:text-[var(--text)]"
+            className="flex min-h-10 w-full items-center gap-2 rounded-lg short:min-h-8 short:py-1 px-2.5 py-2 text-sm font-medium text-[var(--muted)] transition hover:bg-ink/5 hover:text-[var(--text)]"
           >
             <Library className="h-4 w-4" />
             <span>All Stations</span>
@@ -102,7 +102,7 @@ export function Sidebar() {
         )}
         <Link
           href="/blog"
-          className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
+          className={`flex min-h-10 w-full items-center gap-2 rounded-lg short:min-h-8 short:py-1 px-2.5 py-2 text-sm font-medium transition ${
             pathname.startsWith("/blog")
               ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
               : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
@@ -114,7 +114,7 @@ export function Sidebar() {
         <Link
           href="/tamil-fm-radio-stream-links"
           prefetch={false}
-          className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
+          className={`flex min-h-10 w-full items-center gap-2 rounded-lg short:min-h-8 short:py-1 px-2.5 py-2 text-sm font-medium transition ${
             pathname.startsWith("/tamil-fm-radio-stream-links")
               ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
               : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
@@ -125,7 +125,7 @@ export function Sidebar() {
         </Link>
         <Link
           href="/about"
-          className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
+          className={`flex min-h-10 w-full items-center gap-2 rounded-lg short:min-h-8 short:py-1 px-2.5 py-2 text-sm font-medium transition ${
             pathname === "/about"
               ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
               : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
@@ -134,10 +134,10 @@ export function Sidebar() {
           <Info className="h-4 w-4" />
           <span>About</span>
         </Link>
-        <InstallAppButton />
+        <InstallAppButton className="short:min-h-8" />
       </nav>
 
-      <div className="mt-8 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
+      <div className="mt-8 flex shrink-0 items-center short:mt-3 gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
         <Heart className="h-3.5 w-3.5" />
         {isHome ? (
           <button
@@ -151,7 +151,7 @@ export function Sidebar() {
           <span>Favorites</span>
         )}
       </div>
-      <div className="scroll-fade-y mt-2 max-h-40 space-y-0.5 pr-1">
+      <div className="scroll-fade-y mt-1 max-h-40 shrink-0 space-y-0.5 py-1.5 pr-1 short:mt-0 short:max-h-24">
         {favoriteStations.length === 0 ? (
           <div className="rounded-lg px-2.5 py-2 text-[11px] text-[var(--muted)]">
             Heart a station to save it here.
@@ -168,7 +168,7 @@ export function Sidebar() {
         )}
       </div>
 
-      <div className="mt-6 flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
+      <div className="mt-6 flex shrink-0 items-center short:mt-3 gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
         <Clock className="h-3.5 w-3.5" />
         {isHome ? (
           <button
@@ -191,7 +191,7 @@ export function Sidebar() {
           </button>
         ) : null}
       </div>
-      <div className="scroll-fade-y mt-2 min-h-0 flex-1 space-y-0.5 pr-1">
+      <div className="scroll-fade-y mt-1 min-h-36 flex-1 space-y-0.5 py-1.5 pr-1 short:mt-0">
         {recentStations.length === 0 ? (
           <div className="rounded-lg px-2.5 py-2 text-[11px] text-[var(--muted)]">
             Stations you play will appear here.
