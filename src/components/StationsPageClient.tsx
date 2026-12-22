@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { Gauge, Search, Shuffle, X } from "lucide-react";
-import type { Station } from "@/src/lib/station";
+import { isDefinitelyTamil, type Station } from "@/src/lib/station";
 import { StationGrid } from "@/src/components/StationGrid";
 import { readRecentStations, usePlayer } from "@/src/context/PlayerContext";
 import { stationMatchesQuery } from "@/src/lib/station-search";
@@ -339,7 +339,10 @@ export function StationsPageClient({
     scrollToCatalog();
   };
 
-  const surprisePool = filteredStations.length > 0 ? filteredStations : stations;
+  // Surprises are always Tamil: from what's on screen, else the catalogue.
+  const surprisePool = filteredStations.some(isDefinitelyTamil)
+    ? filteredStations
+    : stations;
   const handleSurprise = () => playRandom(surprisePool);
 
   // The S shortcut picks from the same stations as the Surprise me button.
@@ -413,8 +416,8 @@ export function StationsPageClient({
             onClick={handleSurprise}
             disabled={stations.length === 0}
             className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-2xl border border-[var(--warm)]/40 bg-[var(--warm-soft)] px-3.5 text-sm font-medium text-[var(--warm)] transition hover:bg-[var(--warm)]/25 disabled:opacity-40 sm:px-4"
-            aria-label="Surprise me: play a random station"
-            title="Play a random station (S)"
+            aria-label="Surprise me: play a random Tamil station"
+            title="Play a random Tamil station (S)"
           >
             <Shuffle className="h-4 w-4" />
             <span className="hidden sm:inline">Surprise me</span>

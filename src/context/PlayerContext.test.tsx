@@ -559,6 +559,24 @@ describe("next and previous", () => {
 });
 
 describe("Surprise me", () => {
+  it("only ever picks definitely Tamil stations, on next as well", async () => {
+    setup();
+    const mixed = Array.from({ length: 10 }, () =>
+      makeStation({ language: "hindi,malayalam,tamil", state: "Kerala" }),
+    );
+    const tamil = [makeStation(), makeStation()];
+    const tamilIds = tamil.map((s) => s.stationuuid);
+
+    act(() => player.playRandom([...mixed, ...tamil]));
+    await advance();
+    expect(tamilIds).toContain(player.currentStation?.stationuuid);
+    for (let i = 0; i < 5; i += 1) {
+      act(() => player.playNext());
+      await advance();
+      expect(tamilIds).toContain(player.currentStation?.stationuuid);
+    }
+  });
+
   it("prefers stations a secure page can play", async () => {
     setup();
     const httpOnly = makeStation({

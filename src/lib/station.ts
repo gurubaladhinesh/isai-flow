@@ -112,6 +112,57 @@ export function parseStationTags(station: Pick<Station, "tags">): string[] {
     .filter(Boolean);
 }
 
+/** "Tamil" in English or Tamil script, as it appears in station names. */
+export const TAMIL_NAME = /tamil|தமிழ்/i;
+
+/**
+ * The language to show for a station. Radio Browser entries are filled in by
+ * volunteers, and some Tamil stations outside Tamil Nadu carry the local
+ * language instead ("english" for one in Maryland), so a station that calls
+ * itself Tamil, or has no language set, is shown as Tamil.
+ */
+export function getStationLanguage(
+  station: Pick<Station, "language" | "name">,
+): string {
+  const languages = station.language
+    .split(",")
+    .map((language) => language.trim())
+    .filter(Boolean);
+  const listsTamil = languages.some((language) => /tamil/i.test(language));
+  if (languages.length === 0 || (!listsTamil && TAMIL_NAME.test(station.name))) {
+    return "Tamil";
+  }
+  return languages
+    .map((language) =>
+      language.replace(/(^|\s)\p{L}/gu, (letter) => letter.toUpperCase()),
+    )
+    .join(", ");
+}
+
+/**
+ * Whether a station is certain to be a Tamil one, for "Surprise me". The
+ * catalogue also lists stations with Tamil among several languages, which may
+ * be playing something else. These count as certain: Tamil is the only
+ * language listed, the station calls itself Tamil, it lists Tamil among others
+ * and is in Tamil Nadu (FM Rainbow Chennai), or it lists no language but is
+ * tagged Tamil.
+ */
+export function isDefinitelyTamil(
+  station: Pick<Station, "language" | "name" | "tags" | "state">,
+): boolean {
+  if (TAMIL_NAME.test(station.name)) return true;
+  const languages = station.language
+    .split(",")
+    .map((language) => language.trim())
+    .filter(Boolean);
+  if (languages.length === 0) return TAMIL_NAME.test(station.tags);
+  // Radio Browser writes the state as "Tamil Nādu".
+  const inTamilNadu = /^tamil ?nadu$/.test(normalizeText(station.state));
+  return inTamilNadu
+    ? languages.some((language) => TAMIL_NAME.test(language))
+    : languages.every((language) => TAMIL_NAME.test(language));
+}
+
 /** Short place label for tiles and the player: state, else country. */
 export function getStationPlace(station: Pick<Station, "state" | "country">): string {
   return station.state || station.country || "Tamil";

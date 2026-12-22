@@ -18,6 +18,7 @@ import { getStationUrl } from "@/src/lib/slug";
 import { formatDataPerHour } from "@/src/lib/stream";
 import {
   getStationDisplayName,
+  getStationLanguage,
   getStationPlace,
   parseStationTags,
   type Station,
@@ -26,16 +27,10 @@ import { StationArtworkThumb } from "@/src/components/StationArtwork";
 
 const SLEEP_OPTIONS = [15, 30, 60, 90];
 
-function titleCase(value: string): string {
-  return value.replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
-}
-
 /** Brief station details shown when hovering (or tabbing to) the player's station. */
 function StationHoverCard({ station, id }: { station: Station; id: string }) {
   const place = [station.state, station.country].filter(Boolean).join(", ");
-  const language = station.language
-    ? titleCase(station.language.split(",")[0].trim())
-    : null;
+  const language = getStationLanguage(station).split(",")[0];
   const quality = [
     station.bitrate ? `${station.bitrate} kbps` : null,
     station.codec && station.codec !== "UNKNOWN" ? station.codec : null,
@@ -61,12 +56,10 @@ function StationHoverCard({ station, id }: { station: Station; id: string }) {
             <dd className="text-[var(--text)]">{place}</dd>
           </div>
         ) : null}
-        {language ? (
-          <div className="flex gap-2">
-            <dt className="w-16 shrink-0">Language</dt>
-            <dd className="text-[var(--text)]">{language}</dd>
-          </div>
-        ) : null}
+        <div className="flex gap-2">
+          <dt className="w-16 shrink-0">Language</dt>
+          <dd className="text-[var(--text)]">{language}</dd>
+        </div>
         {quality ? (
           <div className="flex gap-2">
             <dt className="w-16 shrink-0">Quality</dt>

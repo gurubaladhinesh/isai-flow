@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   getStationDisplayName,
+  getStationLanguage,
   getStationPlace,
   isBlockedStation,
+  isDefinitelyTamil,
   isStationLike,
   normalizeText,
   parseStationTags,
@@ -73,6 +75,53 @@ describe("small helpers", () => {
 
   it("ignores accents when normalising", () => {
     expect(normalizeText("Tamil Nādu")).toBe("tamil nadu");
+  });
+});
+
+describe("getStationLanguage", () => {
+  it("shows Tamil for stations that call themselves Tamil or list nothing", () => {
+    expect(
+      getStationLanguage({ name: "God's Blessing Tamil Radio", language: "english" }),
+    ).toBe("Tamil");
+    expect(getStationLanguage({ name: "தமிழ் வானொலி", language: "french" })).toBe(
+      "Tamil",
+    );
+    expect(getStationLanguage({ name: "Suryan FM", language: "" })).toBe("Tamil");
+  });
+
+  it("keeps the listed languages otherwise", () => {
+    expect(getStationLanguage({ name: "Tamil FM", language: "english,tamil" })).toBe(
+      "English, Tamil",
+    );
+    expect(
+      getStationLanguage({ name: "Radio Digital Malayali", language: "malayalam" }),
+    ).toBe("Malayalam");
+  });
+});
+
+describe("isDefinitelyTamil", () => {
+  const check = (name: string, language: string, tags = "", state = "") =>
+    isDefinitelyTamil({ name, language, tags, state });
+
+  it("accepts stations that are only, or call themselves, Tamil", () => {
+    expect(check("Oli 968", "tamil")).toBe(true);
+    expect(check("Catholic Radio", "tamil,தமிழ்")).toBe(true);
+    expect(check("God's Blessing Tamil Radio", "english")).toBe(true);
+    expect(check("Suryan FM 93.5 Chennai", "", "fm,tamil music")).toBe(true);
+  });
+
+  it("accepts mixed-language stations only when they are in Tamil Nadu", () => {
+    const rainbow = "FM Rainbow 101.4 Chennai";
+    expect(check(rainbow, "english,tamil", "fm", "Tamil Nādu")).toBe(true);
+    expect(check(rainbow, "english,tamil", "fm", "Tamilnadu")).toBe(true);
+    expect(check("AR RADIO", "malayalam,tamil", "hits", "Kerala")).toBe(false);
+    expect(check("Some FM", "english,hindi", "hits", "Tamil Nādu")).toBe(false);
+  });
+
+  it("rejects stations with Tamil among other languages, or no sign of it", () => {
+    expect(check("AR RADIO", "hindi,malayalam,tamil", "hits")).toBe(false);
+    expect(check("Akashvani Devikulam", "malayalam,tamil", "tamil")).toBe(false);
+    expect(check("Some FM", "", "hits")).toBe(false);
   });
 });
 
