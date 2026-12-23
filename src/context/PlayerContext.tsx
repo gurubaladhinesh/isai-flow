@@ -1136,7 +1136,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     [favoriteStations],
   );
 
-  // Keyboard shortcuts: Space play/pause, N next, P previous, S surprise.
+  // Keyboard shortcuts: Space play/pause (a surprise when nothing is
+  // loaded yet), N next, P previous, S surprise.
   useEffect(() => {
     // Whether the focused control was reached with Tab (keeps Space/Enter
     // for itself) or merely clicked (Space is play/pause).
@@ -1171,6 +1172,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           target.blur();
         }
         if (currentStationRef.current) togglePlay();
+        else surprise();
         return;
       }
       if (event.shiftKey) return;

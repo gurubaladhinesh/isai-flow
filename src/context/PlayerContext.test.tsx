@@ -515,6 +515,18 @@ describe("keyboard shortcuts", () => {
     expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
   });
 
+  it("Space plays a surprise when no station is loaded yet", async () => {
+    setup();
+    const pool = [makeStation(), makeStation()];
+    act(() => player.setSurprisePool(pool));
+
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    await advance();
+    expect(pool.map((s) => s.stationuuid)).toContain(
+      player.currentStation?.stationuuid,
+    );
+  });
+
   it("S plays a surprise from the page's pool", async () => {
     setup();
     const pool = [makeStation(), makeStation()];
