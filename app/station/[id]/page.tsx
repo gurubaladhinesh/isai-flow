@@ -1,7 +1,9 @@
 import Link from "next/link";
 import {
   getAllTamilStations,
+  getSlugById,
   getStationById,
+  getStationBySlug,
   getTamilStations,
   searchStationsByName,
 } from "@/src/lib/radio-api";
@@ -88,7 +90,7 @@ function removedStationName(param: string): string {
 const findRelisted = cache(async (param: string) => {
   const oldName = extractStationSlugName(param);
   if (!oldName) return null;
-  const oldId = extractStationId(param);
+  const oldId = extractStationId(param) ?? undefined;
   const catalogue = await getAllTamilStations().catch(() => []);
   const fromCatalogue = findRelistedStation(oldName, catalogue, oldId);
   if (fromCatalogue) return fromCatalogue;
@@ -96,6 +98,23 @@ const findRelisted = cache(async (param: string) => {
     () => [],
   );
   return findRelistedStation(oldName, found, oldId);
+});
+
+/**
+ * The station a URL is for. Older URLs start with the station's ID and are
+ * sent on to the short one, unless the station has none (it is outside the
+ * Tamil list).
+ */
+const findStation = cache(async (param: string) => {
+  const id = extractStationId(param);
+  if (!id) {
+    const station = await getStationBySlug(param);
+    if (!station) notFound();
+    return station;
+  }
+  const slug = await getSlugById(id);
+  if (slug) permanentRedirect(`/station/${slug}`);
+  return getStationById(id);
 });
 
 export async function generateStaticParams() {
@@ -112,8 +131,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageProps) {
   const { id } = await params;
-  const stationId = extractStationId(id);
-  const station = await getStationById(stationId);
+  const station = await findStation(id);
   if (station && isBlockedStation(station)) notFound();
 
   if (!station) {
@@ -172,8 +190,7 @@ export async function generateMetadata({ params }: PageProps) {
 
 export default async function StationPage({ params }: PageProps) {
   const { id } = await params;
-  const stationId = extractStationId(id);
-  const station = await getStationById(stationId);
+  const station = await findStation(id);
   // Not shown at all: a 404 tells search engines to drop the page.
   if (station && isBlockedStation(station)) notFound();
 

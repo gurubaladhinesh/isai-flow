@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import data from "@/src/data/stations.json";
+import {
+  applySavedStations,
+  savedToStation,
+  updateSavedStations,
+  type SavedStation,
+} from "@/src/lib/saved-stations";
+import { makeStation } from "@/src/test/stations";
+
+const hello: SavedStation = {
+  slug: "hello-fm",
+  name: "Hello FM 106.4",
+  ids: ["a", "b"],
+  stream: "https://stream.example/hello",
+  country: "India",
+  state: "",
+};
+
+function listing(stationuuid: string, name: string, url = hello.stream) {
+  return makeStation({ stationuuid, name, url, url_resolved: url });
+}
+
+describe("src/data/stations.json", () => {
+  it("has one valid line per URL and ID", () => {
+    const slugs = data.map((line) => line.slug);
+    const ids = data.flatMap((line) => line.ids);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const line of data) {
+      expect(line.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(line.name).not.toBe("");
+      expect(line.ids.length).toBeGreaterThan(0);
+      expect(line.stream).toMatch(/^https?:\/\//);
+    }
+  });
+});
+
+describe("applySavedStations", () => {
+  it("keeps the URL and name when a station is renamed", () => {
+    const [station] = applySavedStations([listing("a", "New Name")], [hello]);
+    expect(station).toMatchObject({ slug: "hello-fm", name: "Hello FM 106.4" });
+  });
+
+  it("keeps the URL when a station comes back under a new ID", () => {
+    const [station] = applySavedStations(
+      [listing("new", "hello fm 106.4")],
+      [hello],
+    );
+    expect(station).toMatchObject({ stationuuid: "new", slug: "hello-fm" });
+  });
+
+  it("shows a station listed twice once, preferring the first ID", () => {
+    const stations = applySavedStations(
+      [listing("b", "Hello"), listing("a", "Hello")],
+      [hello],
+    );
+    expect(stations.map((station) => station.stationuuid)).toEqual(["a"]);
+  });
+
+  it("gives new stations their own URLs, whatever the order", () => {
+    const one = listing("11111111-x", "Hello FM");
+    const two = listing("22222222-x", "Puthu FM");
+    const three = listing("33333333-x", "Puthu FM 91.5");
+    const slugs = (stations: ReturnType<typeof listing>[]) =>
+      Object.fromEntries(
+        applySavedStations(stations, [hello]).map((station) => [
+          station.stationuuid,
+          station.slug,
+        ]),
+      );
+    const expected = {
+      a: "hello-fm",
+      "11111111-x": "hello-fm-11111111",
+      "22222222-x": "puthu-fm",
+      "33333333-x": "puthu-fm-33333333",
+    };
+    const saved = listing("a", "Hello FM 106.4");
+    expect(slugs([saved, one, two, three])).toEqual(expected);
+    expect(slugs([three, two, one, saved])).toEqual(expected);
+  });
+});
+
+describe("savedToStation", () => {
+  it("can be played", () => {
+    expect(savedToStation(hello)).toMatchObject({
+      stationuuid: "a",
+      slug: "hello-fm",
+      url_resolved: hello.stream,
+    });
+  });
+});
+
+describe("updateSavedStations", () => {
+  it("changes nothing when Radio Browser only renamed or dropped a station", () => {
+    expect(updateSavedStations([listing("a", "Other")], [hello]).stations).toEqual([hello]);
+    expect(updateSavedStations([], [hello]).stations).toEqual([hello]);
+  });
+
+  it("puts a new ID first and keeps the old ones for older links", () => {
+    const { stations } = updateSavedStations(
+      [listing("new", hello.name, "https://stream.example/moved")],
+      [hello],
+    );
+    expect(stations).toEqual([
+      { ...hello, ids: ["new", "a", "b"], stream: "https://stream.example/moved" },
+    ]);
+  });
+
+  it("adds new stations and points out likely duplicates", () => {
+    const { stations, notes } = updateSavedStations(
+      [listing("a", hello.name), listing("c", "Ahaa FM")],
+      [hello],
+    );
+    expect(stations.map((line) => line.slug)).toEqual(["ahaa-fm", "hello-fm"]);
+    expect(notes).toEqual([
+      expect.stringContaining("may be the same station as hello-fm"),
+    ]);
+  });
+});

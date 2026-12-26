@@ -18,6 +18,8 @@ export interface Station {
   bitrate: number;
   hls: number;
   clickcount: number;
+  /** The short name in its page's URL; missing outside the Tamil list. */
+  slug?: string;
 }
 
 export type RawStation = Partial<Record<keyof Station, unknown>>;
@@ -48,6 +50,7 @@ export function toStation(raw: RawStation): Station {
     bitrate: asNumber(raw.bitrate),
     hls: asNumber(raw.hls),
     clickcount: asNumber(raw.clickcount),
+    ...(typeof raw.slug === "string" && raw.slug ? { slug: raw.slug } : {}),
   };
 }
 
@@ -89,7 +92,6 @@ const NAME_FIXES: Record<string, string> = {
  * Turns slug-like names from Radio Browser ("90s-tamil-melodies",
  * "Aanmeega_Sudar") into readable titles ("90s Tamil Melodies").
  * Names that already contain spaces are left as their owners wrote them.
- * The raw name is still used for URLs, so links never change.
  */
 export function getStationDisplayName(name: string): string {
   const trimmed = name.trim().replace(/\s+/g, " ");

@@ -1,50 +1,72 @@
+import type { Station } from "./station";
+
+const FILLER_WORDS = new Set(["live", "online", "hd", "mhz", "kbps"]);
+
 /**
- * Creates an SEO-friendly slug from a station name
- * Handles Tamil Unicode characters and special symbols
+ * The short URL name for a station: English letters and digits only, without
+ * its frequency or filler words ("Hello FM 106.4" → "hello-fm"). Empty when
+ * the name has no English letters or digits.
  */
-export function createSlug(name: string): string {
+export function createShortSlug(name: string): string {
+  const words = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f'’]/g, "")
+    .toLowerCase()
+    .replace(/\b\d{2,3}[.-]\d\b/g, " ")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const short = words
+    .filter((word) => !FILLER_WORDS.has(word) && !/^\d{3,4}$/.test(word))
+    .join("-");
+  // "Live FM" and "OLI 968" would be left with too little to go by.
+  return (short.length < 4 ? words.join("-") : short)
+    .slice(0, 60)
+    .replace(/-$/, "");
+}
+
+/** The name part of the older URLs, which began with the station's ID. */
+function createSlug(name: string): string {
   return name
     .toLowerCase()
     .trim()
-    .replace(/[\s_]+/g, '-') // Replace spaces and underscores with hyphens
-    .replace(/[^a-z0-9-\u0B80-\u0BFF]/g, '') // Keep alphanumeric, hyphens, and Tamil Unicode
-    .replace(/-+/g, '-') // Replace multiple hyphens with single hyphen
-    .replace(/^-|-$/g, '') // Remove leading/trailing hyphens
-    .slice(0, 100); // Limit length to 100 characters
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^a-z0-9-\u0B80-\u0BFF]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 100);
 }
 
 /**
- * Generates a full station URL with ID and slug
+ * A station's page. Stations without a short URL (outside the Tamil list, or
+ * favourites saved in a browser before short URLs) use the older form with
+ * the ID, which redirects to the short one when there is one.
  */
-export function getStationUrl(station: { stationuuid: string; name: string }): string {
+export function getStationUrl(
+  station: Pick<Station, "stationuuid" | "name" | "slug">,
+): string {
+  if (station.slug) return `/station/${station.slug}`;
   const slug = createSlug(station.name);
-  return `/station/${station.stationuuid}${slug ? `-${slug}` : ''}`;
+  return `/station/${station.stationuuid}${slug ? `-${slug}` : ""}`;
+}
+
+const STATION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/**
+ * The station ID at the start of an older station URL, or null for a short
+ * one. e.g. "96144e01-...-c81-radio-mirchi" → "96144e01-...-c81"
+ */
+export function extractStationId(param: string): string | null {
+  return param.match(STATION_ID)?.[0].toLowerCase() ?? null;
 }
 
 /**
- * Parses station ID from a URL
- */
-export function parseStationUrl(url: string): string | null {
-  const match = url.match(/^\/station\/([a-f0-9-]+)(?:-[a-z0-9-\u0B80-\u0BFF]*)?$/i);
-  return match ? match[1] : null;
-}
-
-/**
- * Extracts a station UUID from a route param that may include an SEO slug.
- * e.g. "96144e01-...-c81-radio-mirchi" → "96144e01-...-c81"
- */
-export function extractStationId(param: string): string {
-  const uuidMatch = param.match(
-    /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
-  );
-  return uuidMatch ? uuidMatch[1] : param;
-}
-/**
- * The readable station name kept in a station URL after the UUID, e.g.
+ * The readable station name kept in an older URL after the ID, e.g.
  * "96144e01-...-c81-radio-mirchi" → "radio mirchi". Empty when there is none.
  */
 export function extractStationSlugName(param: string): string {
   const id = extractStationId(param);
+  if (!id) return "";
   let rest = param.slice(id.length);
   try {
     rest = decodeURIComponent(rest);
