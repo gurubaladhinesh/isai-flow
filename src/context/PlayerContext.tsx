@@ -125,8 +125,9 @@ const FAVORITES_LIMIT = 100;
 const DEFAULT_VOLUME = 0.8;
 /** A chosen station that has not started by then is treated as failed. */
 const CONNECT_TIMEOUT_MS = 5_000;
-// "Surprise me" gives up sooner: the listener didn't choose that station.
-const RANDOM_CONNECT_TIMEOUT_MS = 3_000;
+// "Surprise me" waits as long for its first pick, then this much less for
+// each further one, so the search speeds up as it goes on.
+const RANDOM_TIMEOUT_STEP_MS = 200;
 // A stream that refuses a connection often accepts the next one, so a
 // chosen station's links are tried once more after this pause, within the
 // same time limit. A station that stays silent is not tried again.
@@ -731,10 +732,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
       // Without a deadline this is a fresh start, not the next link.
       if (deadline === undefined) timedOutRef.current = false;
+      // `tried` already holds this pick, so the first one gets the full time.
+      const earlierPicks = Math.max(0, (randomRef.current?.tried.size ?? 0) - 1);
       deadlineRef.current =
         deadline ??
-        Date.now() +
-          (randomRef.current ? RANDOM_CONNECT_TIMEOUT_MS : CONNECT_TIMEOUT_MS);
+        Date.now() + CONNECT_TIMEOUT_MS - earlierPicks * RANDOM_TIMEOUT_STEP_MS;
       const candidates = getStreamCandidates(
         station,
         window.location.protocol === "https:",

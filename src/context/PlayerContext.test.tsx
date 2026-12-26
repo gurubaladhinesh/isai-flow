@@ -667,19 +667,21 @@ describe("Surprise me", () => {
     expect(player.currentStation?.stationuuid).toBe(secure.stationuuid);
   });
 
-  it("tries up to ten stations of the same selection, 3 seconds each", async () => {
+  it("tries up to ten stations of the same selection, waiting 0.2 s less each time", async () => {
     setup();
     const pool = Array.from({ length: 14 }, () => makeStation());
 
     act(() => player.playRandom(pool));
-    await advance(2_999);
-    expect(playedSources).toHaveLength(1);
-    await advance(1);
-    expect(playedSources).toHaveLength(2);
+    // 5 s, 4.8 s, 4.6 s … down to 3.2 s for the tenth.
+    for (let tries = 1; tries < 10; tries += 1) {
+      await advance(5_000 - (tries - 1) * 200 - 1);
+      expect(playedSources).toHaveLength(tries);
+      await advance(1);
+      expect(playedSources).toHaveLength(tries + 1);
+    }
     expect(player.isPlaying).toBe(true);
 
-    await advance(26_999);
-    expect(playedSources).toHaveLength(10);
+    await advance(3_199);
     expect(player.errorMessage).toBeNull();
     await advance(1);
     expect(playedSources).toHaveLength(10);
