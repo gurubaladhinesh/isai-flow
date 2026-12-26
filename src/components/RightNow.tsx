@@ -102,13 +102,19 @@ export function RightNow({ stations }: { stations: Station[] }) {
   // middle. (scrollIntoView could also move the page.)
   const timesRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const row = timesRef.current;
-    const button = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!row || !button) return;
-    const rowBox = row.getBoundingClientRect();
-    const box = button.getBoundingClientRect();
-    row.scrollLeft +=
-      box.left + box.width / 2 - (rowBox.left + rowBox.width / 2);
+    const showSelected = () => {
+      const row = timesRef.current;
+      const button = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (!row || !button) return;
+      const rowBox = row.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      row.scrollLeft +=
+        box.left + box.width / 2 - (rowBox.left + rowBox.width / 2);
+    };
+    showSelected();
+    // Turning the phone changes what fits.
+    window.addEventListener("resize", showSelected);
+    return () => window.removeEventListener("resize", showSelected);
   }, [partId]);
 
   const background = part?.background ?? "#d6f0ea";
@@ -168,7 +174,12 @@ export function RightNow({ stations }: { stations: Station[] }) {
           // A new time of day starts from its first station again.
           key={partId}
           aria-label="Suggested stations"
-          className={`mt-2 flex snap-x scroll-px-5 gap-x-5 pb-1 sm:mt-5 sm:grid sm:grid-cols-2 sm:gap-x-8 sm:pb-0 xl:grid-cols-3 ${SWIPE_ROW}`}
+          // Phones show three stations at a time, one below the other, with
+          // the next three peeking in from the edge. Those fill the width, so
+          // the first ones' play icons don't end up beside their names.
+          className={`mt-2 grid snap-x snap-mandatory scroll-px-5 grid-flow-col grid-rows-[repeat(3,auto)] gap-x-6 pb-1 sm:mt-5 sm:grid-flow-row sm:grid-cols-2 sm:grid-rows-none sm:gap-x-8 sm:pb-0 xl:grid-cols-3 ${
+            picks.length > 3 ? "grid-cols-[88%_100%]" : "grid-cols-[100%]"
+          } ${SWIPE_ROW}`}
         >
           {picks.map((station) => {
             const isCurrent =
@@ -180,7 +191,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
             return (
               <li
                 key={station.stationuuid}
-                className="w-[62%] shrink-0 snap-start border-t border-current/40 sm:w-auto"
+                className="min-w-0 snap-start border-t border-current/40"
               >
                 <button
                   type="button"
@@ -190,7 +201,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
                       : playStation(station, picks, "right_now")
                   }
                   aria-label={`${active ? "Pause" : "Play"} ${name}`}
-                  className="flex min-h-16 w-full items-center gap-4 py-2.5 text-left focus-visible:outline-current"
+                  className="flex min-h-13 w-full items-center gap-4 py-1.5 text-left focus-visible:outline-current sm:min-h-16 sm:py-2.5"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-1 font-display text-base font-semibold leading-tight [overflow-wrap:anywhere] sm:line-clamp-2 sm:text-xl">
