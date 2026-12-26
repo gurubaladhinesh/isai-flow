@@ -142,7 +142,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
           ref={timesRef}
           role="group"
           aria-label="Time of day"
-          className={`flex gap-2 py-1 sm:flex-wrap sm:py-0 ${SWIPE_ROW}`}
+          className={`flex gap-1 py-1 sm:flex-wrap sm:gap-2 sm:py-0 ${SWIPE_ROW}`}
         >
           {DAY_PARTS.map((item) => {
             const selected = item.id === partId;
@@ -153,7 +153,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
                 onClick={() => setChosenPartId(item.id)}
                 aria-pressed={selected}
                 title={item.hours}
-                className="min-h-11 shrink-0 rounded-full border border-current px-4 text-sm font-medium focus-visible:outline-current"
+                className="min-h-11 shrink-0 rounded-full border border-current px-[7px] text-xs font-medium sm:px-4 sm:text-sm focus-visible:outline-current"
                 style={
                   selected
                     ? { background: foreground, color: background, borderColor: foreground }
