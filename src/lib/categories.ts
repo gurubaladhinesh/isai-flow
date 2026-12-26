@@ -141,6 +141,17 @@ export function getPrimaryGenre(station: Station): Genre | undefined {
   ).find((genre) => genre !== undefined);
 }
 
+const NON_HINDU_PATTERN =
+  /christ|catholic|church|gospel|jesus|yesu|jehovah|bible|islam|muslim|quran|buddh|sikh|gurbani|\bjain/;
+
+/** A devotional station of a religion other than Hinduism. */
+export function isNonHinduDevotional(station: Station): boolean {
+  return (
+    getPrimaryGenre(station)?.slug === "devotional" &&
+    NON_HINDU_PATTERN.test(stationHaystack(station))
+  );
+}
+
 export interface Location {
   slug: string;
   label: string;

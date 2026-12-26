@@ -1,4 +1,4 @@
-import { getPrimaryGenre } from "@/src/lib/categories";
+import { getPrimaryGenre, isNonHinduDevotional } from "@/src/lib/categories";
 import { isDefinitelyTamil, type Station } from "@/src/lib/station";
 import { isInsecureOnly } from "@/src/lib/stream";
 
@@ -118,6 +118,9 @@ export const PICK_COUNT = 6;
  * are suggested, and none with only http links, which browsers usually block
  * on a secure site. When the genres run short, or no part is given, the most
  * played stations fill the rest.
+ *
+ * Dawn opens with Hindu devotional stations, then Carnatic. Those of other
+ * religions are only used when these run short, and come last.
  */
 export function pickStations(
   stations: Station[],
@@ -127,8 +130,13 @@ export function pickStations(
   const tamil = stations.filter(
     (station) => isDefinitelyTamil(station) && !isInsecureOnly(station),
   );
+  const isDevotional = part?.genres.includes("devotional") ?? false;
+  const others = isDevotional ? tamil.filter(isNonHinduDevotional) : [];
   const lists = (part?.genres ?? []).map((slug) =>
-    tamil.filter((station) => getPrimaryGenre(station)?.slug === slug),
+    tamil.filter(
+      (station) =>
+        getPrimaryGenre(station)?.slug === slug && !others.includes(station),
+    ),
   );
   const picks: Station[] = [];
   const longest = Math.max(0, ...lists.map((list) => list.length));
@@ -137,9 +145,16 @@ export function pickStations(
       if (list[turn] && picks.length < limit) picks.push(list[turn]);
     }
   }
-  for (const station of tamil) {
+  for (const station of [...others, ...tamil]) {
     if (picks.length >= limit) break;
     if (!picks.includes(station)) picks.push(station);
   }
-  return picks;
+  if (!isDevotional) return picks;
+
+  const rank = (station: Station) => {
+    if (others.includes(station)) return 3;
+    const list = lists.findIndex((items) => items.includes(station));
+    return list === -1 ? 2 : list;
+  };
+  return picks.sort((a, b) => rank(a) - rank(b));
 }

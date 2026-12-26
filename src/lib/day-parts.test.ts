@@ -77,6 +77,29 @@ describe("pickStations", () => {
     expect(pickStations(all, part("dawn"))).toHaveLength(all.length);
   });
 
+  describe("at dawn", () => {
+    const catholic = makeStation({ name: "Tamil Catholic Radio" });
+    const quran = makeStation({ name: "Quran in Tamil", tags: "islam" });
+    const shaiva = makeStation({ name: "Shaiva Lahari Tamil" });
+    const veena = makeStation({ name: "Tamil Veena" });
+
+    it("puts Hindu stations first, then Carnatic", () => {
+      const list = [catholic, veena, quran, bakthi, shaiva];
+      expect(pickStations(list, part("dawn"), 3)).toEqual([bakthi, shaiva, veena]);
+    });
+
+    it("puts stations of other religions last when there is room", () => {
+      const list = [catholic, film, quran, veena, bakthi];
+      expect(pickStations(list, part("dawn"))).toEqual([
+        bakthi,
+        veena,
+        film,
+        catholic,
+        quran,
+      ]);
+    });
+  });
+
   it("suggests the most played stations when the time isn't known", () => {
     expect(pickStations(all, null, 2)).toEqual([film, fm]);
   });
