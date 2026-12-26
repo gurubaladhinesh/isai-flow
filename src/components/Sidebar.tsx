@@ -152,17 +152,7 @@ export function Sidebar() {
       <div className="scroll-fade-y mt-5 min-h-0 flex-1 py-3 pr-1 short:mt-0">
         <div className="flex items-center gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
           <Heart className="h-3.5 w-3.5" />
-          {isHome ? (
-            <button
-              type="button"
-              onClick={() => scrollToSection("favorites")}
-              className="hover:text-[var(--text)]"
-            >
-              Favorites
-            </button>
-          ) : (
-            <span>Favorites</span>
-          )}
+          <span>Favorites</span>
         </div>
         <div className="mt-2 space-y-0.5 short:mt-1">
           {favoriteStations.length === 0 ? (
@@ -195,17 +185,7 @@ export function Sidebar() {
 
         <div className="mt-6 flex items-center short:mt-3 gap-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
           <Clock className="h-3.5 w-3.5" />
-          {isHome ? (
-            <button
-              type="button"
-              onClick={() => scrollToSection("recent")}
-              className="hover:text-[var(--text)]"
-            >
-              Recent
-            </button>
-          ) : (
-            <span>Recent</span>
-          )}
+          <span>Recent</span>
           {recentStations.length > 0 ? (
             <button
               type="button"

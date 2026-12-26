@@ -247,7 +247,7 @@ function parseStations(raw: string, limit: number): Station[] {
 }
 
 /** Recently played stations as saved on this device. */
-export function readRecentStations(): Station[] {
+function readRecentStations(): Station[] {
   if (typeof window === "undefined") return [];
   return parseStations(readRaw(RECENT_KEY), RECENT_LIMIT);
 }
