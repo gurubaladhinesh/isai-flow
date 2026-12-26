@@ -1,10 +1,11 @@
 // Loudest point of the tone at full volume: soft next to a station.
-const PEAK_GAIN = 0.2;
+const PEAK_GAIN = 0.25;
 const MAX_WAIT_MS = 700;
-/** Two soft falling notes, about half a second in all. */
+/** Three soft falling notes, each quieter, about 0.8 seconds in all. */
 const NOTES = [
-  { hz: 587, at: 0, seconds: 0.25 },
-  { hz: 392, at: 0.16, seconds: 0.4 },
+  { hz: 523, at: 0, seconds: 0.3, level: 0.9 },
+  { hz: 440, at: 0.17, seconds: 0.36, level: 0.75 },
+  { hz: 349, at: 0.34, seconds: 0.42, level: 0.6 },
 ];
 
 let context: AudioContext | null = null;
@@ -73,8 +74,8 @@ export async function playOutageCue(volume: number) {
       tone.frequency.value = note.hz;
       // Short ramps at both ends, so the notes never click.
       gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(1, start + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, end);
+      gain.gain.linearRampToValueAtTime(note.level, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0005, end);
       tone.connect(gain).connect(output);
       tone.start(start);
       tone.stop(end);
