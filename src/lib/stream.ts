@@ -41,30 +41,6 @@ export function isInsecureOnly(station: Station): boolean {
 }
 
 /**
- * Streaming hosts that serve the same stream over https when Radio Browser
- * only lists its http link (checked December 2026). Their stations play here,
- * because the player asks for the https version.
- */
-const HTTPS_READY_HOSTS =
-  /(^|\.)(zeno\.fm|zenolive\.com|yesstreaming\.net|fastcast4u\.com|pixelinmedia\.com)$/i;
-
-/**
- * True when a station most likely can't play on the site at all: its links
- * are plain http, and none is on a host known to serve https as well. Its
- * page offers the stream in a new tab, where http is allowed.
- */
-export function needsNewTab(station: Station): boolean {
-  if (!isInsecureOnly(station)) return false;
-  return ![station.url_resolved, station.url].filter(Boolean).some((url) => {
-    try {
-      return HTTPS_READY_HOSTS.test(new URL(url).hostname);
-    } catch {
-      return false;
-    }
-  });
-}
-
-/**
  * Rough mobile data an hour of listening uses, e.g. "~58 MB/hr" for
  * 128 kbps; null when the bitrate is unknown.
  */
