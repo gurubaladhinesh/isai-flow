@@ -1,6 +1,12 @@
 import { unstable_cache } from "next/cache";
+import savedStations from "@/src/data/stations.json";
 import {
-  TAMIL_NAME,
+  applySavedStations,
+  savedToStation,
+  type SavedStation,
+} from "@/src/lib/saved-stations";
+import { findTamilStations } from "@/src/lib/tamil-stations";
+import {
   isBlockedStation,
   toStation,
   type RawStation,
@@ -43,81 +49,23 @@ async function radioBrowserFetch(path: string): Promise<Response> {
     : new Error("All Radio Browser mirrors failed");
 }
 
-export const ALL_TAMIL_STATIONS_LIMIT = 1000;
+export const SAVED_STATIONS: SavedStation[] = savedStations;
 
-async function searchStations(query: Record<string, string>) {
-  const params = new URLSearchParams({
-    ...query,
-    limit: String(ALL_TAMIL_STATIONS_LIMIT),
-    offset: "0",
-    order: "clickcount",
-    hidebroken: "true",
-    reverse: "true",
-  });
-  const response = await radioBrowserFetch(
-    `/json/stations/search?${params.toString()}`,
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to fetch stations: ${response.status}`);
-  }
-  return (await response.json()) as RawStation[];
-}
-
-/**
- * Stations found by tag or name rather than language. Some popular Tamil
- * stations (Suryan FM, SLBC Tamil National Service) have no language set;
- * a "tamil" tag alone is not enough when the station says it broadcasts
- * in other languages (a Malayalam station tagged tamil, for example).
- */
-function isLikelyTamil(station: Station) {
-  const language = station.language.toLowerCase().trim();
-  return (
-    language === "" ||
-    language.includes("tamil") ||
-    TAMIL_NAME.test(station.name)
-  );
-}
-
-async function fetchAllTamilStations(): Promise<Station[]> {
-  const byLanguage = await searchStations({ language: "tamil" });
-  // The extra searches only add stations: if one fails, keep the rest.
-  const extras = await Promise.allSettled([
-    searchStations({ tag: "tamil" }),
-    searchStations({ name: "tamil" }),
-    searchStations({ name: "தமிழ்" }),
-  ]);
-
-  const uniqueById = new Map<string, Station>();
-  const add = (station: Station) => {
-    if (
-      station.stationuuid &&
-      !uniqueById.has(station.stationuuid) &&
-      !isBlockedStation(station)
-    ) {
-      uniqueById.set(station.stationuuid, station);
-    }
-  };
-  byLanguage.map(toStation).forEach(add);
-  for (const result of extras) {
-    if (result.status !== "fulfilled") continue;
-    result.value.map(toStation).filter(isLikelyTamil).forEach(add);
-  }
-
-  return Array.from(uniqueById.values()).sort(
-    (a, b) => b.clickcount - a.clickcount,
-  );
-}
+const getListedStations = unstable_cache(
+  () => findTamilStations(radioBrowserFetch),
+  ["tamil-stations-catalogue-v4"],
+  { revalidate: 3600 },
+);
 
 /**
  * The whole Tamil catalogue (about 200 stations), most played first.
  * One cached request backs the home page, search, genre and location pages,
  * related stations and the sitemap.
  */
-export const getAllTamilStations = unstable_cache(
-  fetchAllTamilStations,
-  ["tamil-stations-catalogue-v4"],
-  { revalidate: 3600 },
-);
+export async function getAllTamilStations(): Promise<Station[]> {
+  // Outside the cache, so a deploy with a new saved list applies at once.
+  return applySavedStations(await getListedStations(), SAVED_STATIONS);
+}
 
 export async function getTamilStations(
   options: { offset?: number; limit?: number } = {},
@@ -151,6 +99,40 @@ export async function getStationById(uuid: string): Promise<Station | null> {
 
   const data = (await response.json()) as RawStation[];
   return data.length > 0 ? toStation(data[0]) : null;
+}
+
+/**
+ * The station behind a short URL, or null when there is none. One in the
+ * saved list always resolves: if Radio Browser has dropped it or is down, it
+ * comes back as it was saved.
+ */
+export async function getStationBySlug(slug: string): Promise<Station | null> {
+  const saved = SAVED_STATIONS.find((line) => line.slug === slug);
+  if (!saved) {
+    // Not caught: a failed request must not turn a new station into a 404.
+    const catalogue = await getAllTamilStations();
+    return catalogue.find((station) => station.slug === slug) ?? null;
+  }
+
+  const catalogue = await getAllTamilStations().catch(() => [] as Station[]);
+  const listed = catalogue.find((station) => station.slug === slug);
+  if (listed) return listed;
+
+  // Radio Browser leaves stations it finds broken out of the list.
+  const station = await getStationById(saved.ids[0]).catch(() => null);
+  return station
+    ? { ...station, slug: saved.slug, name: saved.name }
+    : savedToStation(saved);
+}
+
+/** The short URL name for an ID in an older URL, or null if it has none. */
+export async function getSlugById(uuid: string): Promise<string | null> {
+  const saved = SAVED_STATIONS.find((line) => line.ids.includes(uuid));
+  if (saved) return saved.slug;
+  const catalogue = await getAllTamilStations().catch(() => [] as Station[]);
+  return (
+    catalogue.find((station) => station.stationuuid === uuid)?.slug ?? null
+  );
 }
 
 /**

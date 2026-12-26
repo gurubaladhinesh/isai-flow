@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { ALL_TAMIL_STATIONS_LIMIT, getTamilStations } from "@/src/lib/radio-api";
+import { getTamilStations } from "@/src/lib/radio-api";
+import { ALL_TAMIL_STATIONS_LIMIT } from "@/src/lib/tamil-stations";
 
 // Kept for older open tabs that still page through stations.
 export async function GET(request: Request) {

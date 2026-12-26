@@ -1,0 +1,49 @@
+name: Update stations
+# Opens a pull request when Radio Browser has new Tamil stations, or new IDs
+# or stream addresses for saved ones. Nothing changes until it is merged.
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays, 9:00 in India
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+concurrency: update-stations
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: stations-update
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compare with Radio Browser
+        run: |
+          node scripts/update-stations.mts > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Open a pull request
+        run: |
+          if git diff --quiet -- src/data/stations.json; then
+            echo "The saved list is up to date."
+            exit 0
+          fi
+          # Leave an open one alone: it may have been edited by hand.
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            echo "The last pull request is still open."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -m "Update the saved station list" -- src/data/stations.json
+          git push --force origin "$BRANCH"
+          { echo "Changes in Radio Browser since the last update. To change a new station's URL, edit its \`slug\` before merging; it must stay the same afterwards."; echo; cat notes.md; } > body.md
+          gh pr create --base main --head "$BRANCH" --title "Update the saved station list" --body-file body.md
+          # The required build check doesn't start by itself for this push.
+          gh workflow run build.yml --ref "$BRANCH"

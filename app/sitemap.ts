@@ -1,5 +1,10 @@
 import type { MetadataRoute } from "next";
-import { getAllTamilStations, type Station } from "@/src/lib/radio-api";
+import {
+  SAVED_STATIONS,
+  getAllTamilStations,
+  type Station,
+} from "@/src/lib/radio-api";
+import { savedToStation } from "@/src/lib/saved-stations";
 import { getStationUrl } from "@/src/lib/slug";
 import { getAllBlogSlugs } from "@/src/lib/blog";
 import {
@@ -70,7 +75,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ];
 
-  const stationUrls = stations.map((station) => ({
+  // Radio Browser being down must not empty the sitemap.
+  const listed =
+    stations.length > 0 ? stations : SAVED_STATIONS.map(savedToStation);
+  const stationUrls = listed.map((station) => ({
     url: `${SITE_URL}${getStationUrl(station)}`,
     changeFrequency: "daily" as const,
     priority: 0.8,
