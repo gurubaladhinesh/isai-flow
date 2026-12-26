@@ -354,41 +354,38 @@ describe("when a stream fails", () => {
     ]);
   });
 
-  it("retries a silent station after 5 seconds, says so, and stays on it", async () => {
+  it("asks the listener to try again after 5 silent seconds, without retrying", async () => {
     const { audio } = setup();
     const [a, b] = [makeStation(), makeStation()];
 
     await play(a, [a, b]);
     await advance(4_999);
-    expect(playedSources).toHaveLength(1);
-    expect(screen.queryByRole("status")).toBeNull();
-
-    await advance(1);
-    expect(playedSources).toEqual([a.url_resolved, a.url_resolved]);
-    expect(screen.getByRole("status").textContent).toMatch(
-      /isn’t responding. Trying again/,
-    );
     expect(player.errorMessage).toBeNull();
 
-    // The second try waits longer, for a station that is slow to start.
-    await advance(14_000);
-    await fire(audio, "playing");
-    await advance(60_000);
-    expect(playedSources).toHaveLength(2);
+    await advance(1);
+    expect(player.errorMessage).toMatch(/isn’t responding. Please try again/);
+    expect(player.isPlaying).toBe(false);
+    await advance(3_000);
+    expect(playedSources).toHaveLength(1);
     expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+
+    // The player bar's play button is the retry, with a fresh 5 seconds.
+    act(() => player.togglePlay());
+    await advance(4_000);
+    await fire(audio, "playing");
+    await advance(10_000);
+    expect(playedSources).toEqual([a.url_resolved, a.url_resolved]);
     expect(player.isPlaying).toBe(true);
+    expect(player.errorMessage).toBeNull();
   });
 
-  it("explains once every link stayed silent twice", async () => {
+  it("shares the 5 seconds between a station's links", async () => {
     setup();
+    playOutcomes = ["NotSupportedError", "start"];
     await play(twoLinkStation());
-    await advance(5_000 + 5_000 + 15_000 + 14_999);
-    expect(playedSources).toHaveLength(4);
-    expect(player.errorMessage).toBeNull();
-
-    await advance(1);
-    expect(playedSources).toHaveLength(4);
-    expect(player.isPlaying).toBe(false);
+    expect(playedSources).toHaveLength(2);
+    await advance(5_000);
+    expect(playedSources).toHaveLength(2);
     expect(player.errorMessage).toMatch(/isn’t responding/);
   });
 
@@ -670,33 +667,57 @@ describe("Surprise me", () => {
     expect(player.currentStation?.stationuuid).toBe(secure.stationuuid);
   });
 
-  it("moves on to another pick after 5 silent seconds", async () => {
+  it("tries up to ten stations of the same selection, 3 seconds each", async () => {
     setup();
-    const pool = [makeStation(), makeStation(), makeStation(), makeStation()];
+    const pool = Array.from({ length: 14 }, () => makeStation());
+
+    act(() => player.playRandom(pool));
+    await advance(2_999);
+    expect(playedSources).toHaveLength(1);
+    await advance(1);
+    expect(playedSources).toHaveLength(2);
+    expect(player.isPlaying).toBe(true);
+
+    await advance(26_999);
+    expect(playedSources).toHaveLength(10);
+    expect(player.errorMessage).toBeNull();
+    await advance(1);
+    expect(playedSources).toHaveLength(10);
+    expect(new Set(playedSources).size).toBe(10);
+    const urls = pool.map((s) => s.url_resolved);
+    expect(playedSources.every((src) => urls.includes(src))).toBe(true);
+    expect(player.isPlaying).toBe(false);
+    expect(player.errorMessage).toMatch(/Please try again/);
+    // Slow is not the same as broken.
+    expect(readFailedIds()).toBe("");
+  });
+
+  it("adds only the surprise that plays to Recent", async () => {
+    const { audio } = setup();
+    const heard = makeStation();
+    await play(heard);
+    await fire(audio, "playing");
+
+    act(() => player.playRandom(Array.from({ length: 5 }, () => makeStation())));
+    await advance(6_000);
+    await fire(audio, "playing");
+    expect(player.recentStations.map((s) => s.stationuuid)).toEqual([
+      player.currentStation?.stationuuid,
+      heard.stationuuid,
+    ]);
+  });
+
+  it("moves on at once from a pick that refuses, and ends with a small selection", async () => {
+    setup();
+    defaultOutcome = "NotSupportedError";
+    const pool = Array.from({ length: 4 }, () => makeStation());
 
     act(() => player.playRandom(pool));
     await advance();
-    const first = player.currentStation?.stationuuid;
 
-    await advance(5_000);
-    expect(player.currentStation?.stationuuid).not.toBe(first);
-    expect(player.isPlaying).toBe(true);
-  });
-
-  it("tries three different stations before showing an error", async () => {
-    setup();
-    defaultOutcome = "NotSupportedError";
-    const pool = Array.from({ length: 6 }, () => makeStation());
-
-    act(() => player.playRandom(pool));
-    await advance(10_000);
-
-    const tried = new Set(
-      playedSources.map(
-        (src) => pool.find((s) => s.url_resolved === src)?.stationuuid,
-      ),
+    expect([...playedSources].sort()).toEqual(
+      pool.map((s) => s.url_resolved).sort(),
     );
-    expect(tried.size).toBe(3);
     expect(player.isPlaying).toBe(false);
     expect(player.errorMessage).not.toBeNull();
   });

@@ -123,15 +123,18 @@ const VOLUME_KEY = "isai-flow-volume";
 const RECENT_LIMIT = 10;
 const FAVORITES_LIMIT = 100;
 const DEFAULT_VOLUME = 0.8;
-/** A stream that has not started by then is treated as failed. */
+/** A chosen station that has not started by then is treated as failed. */
 const CONNECT_TIMEOUT_MS = 5_000;
-// The same station's second try waits longer, as some are slow to start.
-const RETRY_CONNECT_TIMEOUT_MS = 15_000;
-// A stream that refuses a connection often accepts the next one, so each
-// link is tried a second time after this pause (at once if one timed out).
+// "Surprise me" gives up sooner: the listener didn't choose that station.
+const RANDOM_CONNECT_TIMEOUT_MS = 3_000;
+// A stream that refuses a connection often accepts the next one, so a
+// chosen station's links are tried once more after this pause, within the
+// same time limit. A station that stays silent is not tried again.
 const RETRY_DELAY_MS = 1_500;
 // How many random stations "Surprise me" tries before showing an error.
-const RANDOM_TRIES = 3;
+const RANDOM_TRIES = 10;
+// This many failing in a row points to the listener's connection.
+const CONNECTION_SUSPECT_FAILURES = 3;
 // How many stations shuffle remembers for the previous button.
 const SHUFFLE_HISTORY_LIMIT = 50;
 // When the connection drops while a station is playing (a tunnel, a weak
@@ -291,6 +294,13 @@ interface PlayerProviderProps {
   children: React.ReactNode;
 }
 
+function addToRecent(station: Station) {
+  const others = readRecentStations().filter(
+    (item) => item.stationuuid !== station.stationuuid,
+  );
+  writeStations(RECENT_KEY, [station, ...others].slice(0, RECENT_LIMIT));
+}
+
 export function PlayerProvider({ children }: PlayerProviderProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -298,6 +308,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const sessionRef = useRef(0);
   const failedSessionRef = useRef(-1);
   const timedOutRef = useRef(false);
+  /** When the station being started runs out of time, over all its links. */
+  const deadlineRef = useRef(0);
   // Set while a random pick is starting: failures move on to another one.
   const randomRef = useRef<{ pool: Station[]; tried: Set<string> } | null>(
     null,
@@ -488,9 +500,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   // `loadStream` and `handleStreamFailure` call each other; the ref breaks
   // the cycle.
-  const loadStreamRef = useRef<(station: Station, attempt: number) => void>(
-    () => {},
-  );
+  const loadStreamRef = useRef<
+    (station: Station, attempt: number, deadline?: number) => void
+  >(() => {});
 
   const clearStallTimer = useCallback(() => {
     if (stallTimerRef.current !== null) {
@@ -662,18 +674,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     setIsPlaying,
   ]);
 
-  /**
-   * Whether a station that stayed silent gets a second round. A random pick
-   * moves on instead, and an http-only station on a secure page rarely has
-   * a working https twin to wait for.
-   */
-  const canRetryTimeout = useCallback(
-    (station: Station) =>
-      !randomRef.current &&
-      !(isInsecureOnly(station) && window.location.protocol === "https:"),
-    [],
-  );
-
   const handleStreamFailure = useCallback(
     (session: number, reason: string) => {
       if (session !== sessionRef.current) return;
@@ -697,34 +697,29 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         station,
         window.location.protocol === "https:",
       ).length;
-      const retries = !timedOutRef.current || canRetryTimeout(station);
       if (
+        next === linkCount &&
         !randomRef.current &&
-        retries &&
-        (next === linkCount || (next < linkCount && reason === "timeout"))
+        !timedOutRef.current &&
+        Date.now() + RETRY_DELAY_MS < deadlineRef.current
       ) {
-        notify({
-          message: `${getStationDisplayName(station.name)} isn’t responding. Trying again…`,
-        });
-      }
-      if (next === linkCount && !timedOutRef.current) {
-        // Every link failed fast: wait a moment, then try them once more.
+        // Every link was refused at once: use the time left to try again.
         clearConnectTimer();
         connectTimerRef.current = window.setTimeout(() => {
           connectTimerRef.current = null;
           if (session === sessionRef.current) {
-            loadStreamRef.current(station, next);
+            loadStreamRef.current(station, next, deadlineRef.current);
           }
         }, RETRY_DELAY_MS);
         return;
       }
-      loadStreamRef.current(station, next);
+      loadStreamRef.current(station, next, deadlineRef.current);
     },
-    [canRetryTimeout, clearConnectTimer, notify, scheduleReconnect],
+    [clearConnectTimer, scheduleReconnect],
   );
 
   const loadStream = useCallback(
-    async (station: Station, attempt: number) => {
+    async (station: Station, attempt: number, deadline?: number) => {
       const audio = audioRef.current;
       if (!audio) return;
 
@@ -734,15 +729,19 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       clearConnectTimer();
       clearStallTimer();
 
-      if (attempt === 0) timedOutRef.current = false;
+      // Without a deadline this is a fresh start, not the next link.
+      if (deadline === undefined) timedOutRef.current = false;
+      deadlineRef.current =
+        deadline ??
+        Date.now() +
+          (randomRef.current ? RANDOM_CONNECT_TIMEOUT_MS : CONNECT_TIMEOUT_MS);
       const candidates = getStreamCandidates(
         station,
         window.location.protocol === "https:",
       );
-      const maxAttempts = candidates.length *
-        (timedOutRef.current && !canRetryTimeout(station) ? 1 : 2);
+      const maxAttempts = candidates.length * (randomRef.current ? 1 : 2);
       const src =
-        attempt < maxAttempts
+        attempt < maxAttempts && !timedOutRef.current
           ? candidates[attempt % candidates.length]
           : undefined;
       if (!src) {
@@ -750,13 +749,19 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           classifyStreamFailure(lastFailureRef.current, isInsecureOnly(station)),
           lastFailureRef.current,
         );
-        // Offline, the station isn't to blame.
-        if (navigator.onLine !== false) markStationFailed(station.stationuuid);
+        // Offline, the station isn't to blame; and a random pick that ran out
+        // of time may only be slower than its short limit.
+        if (
+          navigator.onLine !== false &&
+          !(randomRef.current && timedOutRef.current)
+        ) {
+          markStationFailed(station.stationuuid);
+        }
         // Every stream URL failed. A random pick quietly moves on instead.
         if (randomRef.current) {
           if (startRandomRef.current()) return;
           // Several in a row: more likely the connection than the stations.
-          if (randomRef.current.tried.size >= RANDOM_TRIES) {
+          if (randomRef.current.tried.size >= CONNECTION_SUSPECT_FAILURES) {
             forgetFailedStations(randomRef.current.tried);
           }
         }
@@ -774,7 +779,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           setErrorStreamUrl(station.url_resolved || station.url);
         } else {
           setErrorMessage(
-            "This station isn’t responding right now. Try another station.",
+            randomRef.current
+              ? "None of the stations tried are responding. Please try again."
+              : `${getStationDisplayName(station.name)} isn’t responding. Please try again.`,
           );
           setErrorStreamUrl(null);
         }
@@ -791,9 +798,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
             reconnectRef.current.tries % 3 === 0
             ? RECONNECT_SLOW_CONNECT_TIMEOUT_MS
             : RECONNECT_CONNECT_TIMEOUT_MS
-          : attempt >= candidates.length && canRetryTimeout(station)
-            ? RETRY_CONNECT_TIMEOUT_MS
-            : CONNECT_TIMEOUT_MS,
+          : Math.max(0, deadlineRef.current - Date.now()),
       );
 
       try {
@@ -873,7 +878,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     },
     [
       abandonReconnect,
-      canRetryTimeout,
       clearConnectTimer,
       clearStallTimer,
       destroyHls,
@@ -885,8 +889,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   );
 
   useEffect(() => {
-    loadStreamRef.current = (station, attempt) => {
-      void loadStream(station, attempt);
+    loadStreamRef.current = (station, attempt, deadline) => {
+      void loadStream(station, attempt, deadline);
     };
   }, [loadStream]);
 
@@ -1060,10 +1064,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setErrorMessage(null);
       setErrorStreamUrl(null);
 
-      const recent = readRecentStations().filter(
-        (item) => item.stationuuid !== station.stationuuid,
-      );
-      writeStations(RECENT_KEY, [station, ...recent].slice(0, RECENT_LIMIT));
+      // A surprise is added once it plays: ten that fail in a row would
+      // otherwise push out the whole history.
+      if (!randomRef.current) addToRecent(station);
 
       // Called synchronously so play() runs inside the user's tap.
       void loadStream(station, 0);
@@ -1539,6 +1542,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     clearReconnect();
     networkDownRef.current = false;
     connectionLostRef.current = false;
+    if (randomRef.current && station) addToRecent(station);
     randomRef.current = null;
     ignorePauseRef.current = false;
     setIsBuffering(false);
