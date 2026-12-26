@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   Cast,
-  Moon,
+  Heart,
   Pause,
   Play,
   Shuffle,
@@ -24,8 +24,6 @@ import {
   type Station,
 } from "@/src/lib/station";
 import { StationArtworkThumb } from "@/src/components/StationArtwork";
-
-const SLEEP_OPTIONS = [15, 30, 60, 90];
 
 /** Brief station details shown when hovering (or tabbing to) the player's station. */
 function StationHoverCard({ station, id }: { station: Station; id: string }) {
@@ -129,88 +127,6 @@ function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-function minutesLeft(endsAt: number, now: number): number {
-  return Math.max(1, Math.ceil((endsAt - now) / 60_000));
-}
-
-function SleepTimer() {
-  const { sleepEndsAt, setSleepTimer } = usePlayer();
-  const [open, setOpen] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  const ref = useDismiss(open, () => setOpen(false));
-
-  useEffect(() => {
-    if (!sleepEndsAt) return;
-    const intervalId = window.setInterval(() => setNow(Date.now()), 15_000);
-    return () => window.clearInterval(intervalId);
-  }, [sleepEndsAt]);
-
-  const label = sleepEndsAt ? `${minutesLeft(sleepEndsAt, now)}m` : null;
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => {
-          setNow(Date.now());
-          setOpen((value) => !value);
-        }}
-        className={`flex h-10 min-w-10 items-center justify-center gap-1 rounded-full px-2 transition hover:bg-ink/5 ${
-          sleepEndsAt
-            ? "text-[var(--warm)]"
-            : "text-[var(--muted)] hover:text-[var(--text)]"
-        }`}
-        aria-label={
-          label ? `Sleep timer: stops in ${label}` : "Set a sleep timer"
-        }
-        aria-expanded={open}
-        aria-haspopup="menu"
-      >
-        <Moon className="h-4 w-4" />
-        {label ? <span className="text-[11px] tabular-nums">{label}</span> : null}
-      </button>
-      {open ? (
-        <div
-          role="menu"
-          className="absolute bottom-12 right-0 w-40 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1.5 text-sm shadow-xl"
-        >
-          <p className="px-2.5 pb-1 pt-1.5 text-[11px] uppercase tracking-wide text-[var(--muted)]">
-            Stop playing in
-          </p>
-          {SLEEP_OPTIONS.map((minutes) => (
-            <button
-              key={minutes}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setSleepTimer(minutes);
-                setNow(Date.now());
-                setOpen(false);
-              }}
-              className="flex min-h-9 w-full items-center rounded-lg px-2.5 text-left text-[var(--text)] hover:bg-ink/5"
-            >
-              {minutes} minutes
-            </button>
-          ))}
-          {sleepEndsAt ? (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setSleepTimer(null);
-                setOpen(false);
-              }}
-              className="flex min-h-9 w-full items-center rounded-lg px-2.5 text-left text-[var(--warm)] hover:bg-ink/5"
-            >
-              Turn off timer
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 export function PlayerBar() {
   const {
     currentStation,
@@ -228,6 +144,8 @@ export function PlayerBar() {
     openCastPicker,
     volume,
     setVolume,
+    toggleFavorite,
+    isFavorite,
   } = usePlayer();
   const [showMobileVolume, setShowMobileVolume] = useState(false);
   const mobileVolumeRef = useDismiss(showMobileVolume, () =>
@@ -258,6 +176,14 @@ export function PlayerBar() {
   const displayName = currentStation
     ? getStationDisplayName(currentStation.name)
     : null;
+  const playLabel = !currentStation
+    ? "Play a surprise station"
+    : isPlaying
+      ? "Pause"
+      : "Play";
+  const favorited = currentStation
+    ? isFavorite(currentStation.stationuuid)
+    : false;
   const live = Boolean(isPlaying && currentStation && !isBuffering);
 
   const skipButtonClass =
@@ -347,11 +273,11 @@ export function PlayerBar() {
             type="button"
             onClick={toggleShuffle}
             aria-pressed={shuffle}
-            className={`h-10 w-10 items-center justify-center rounded-full transition hover:bg-ink/5 ${
+            // Phones leave it out: Surprise me does the same there.
+            className={`hidden h-10 w-10 items-center justify-center rounded-full transition hover:bg-ink/5 sm:flex ${
               shuffle
-                ? "flex text-[var(--accent-bright)]"
-                : // On the narrowest phones, leave room for the station name.
-                  "hidden text-[var(--muted)] hover:text-[var(--text)] min-[380px]:flex"
+                ? "text-[var(--accent-bright)]"
+                : "text-[var(--muted)] hover:text-[var(--text)]"
             }`}
             aria-label="Shuffle: next plays a surprise station"
             title={
@@ -367,7 +293,7 @@ export function PlayerBar() {
             type="button"
             onClick={playPrevious}
             disabled={!canSkip}
-            className={`${skipButtonClass} hidden sm:flex`}
+            className={skipButtonClass}
             aria-label="Previous station"
             title="Previous station (P)"
           >
@@ -377,10 +303,9 @@ export function PlayerBar() {
           <button
             type="button"
             onClick={togglePlay}
-            disabled={!currentStation}
-            className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:scale-105 enabled:hover:bg-[var(--accent-bright)] disabled:cursor-not-allowed disabled:opacity-25"
-            aria-label={isPlaying ? "Pause" : "Play"}
-            title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:scale-105 hover:bg-[var(--accent-bright)]"
+            aria-label={playLabel}
+            title={`${playLabel} (Space)`}
           >
             {isPlaying ? (
               <Pause className="h-5 w-5 fill-current" />
@@ -406,6 +331,25 @@ export function PlayerBar() {
         </div>
 
         <div className="flex flex-none items-center justify-end gap-1 sm:flex-1 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => currentStation && toggleFavorite(currentStation)}
+            disabled={!currentStation}
+            aria-pressed={favorited}
+            className={`flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-25 ${
+              favorited
+                ? "text-[var(--favorite)]"
+                : "text-[var(--muted)] hover:text-[var(--text)]"
+            }`}
+            aria-label={
+              favorited
+                ? "Remove this station from favorites"
+                : "Add this station to favorites"
+            }
+            title={favorited ? "Remove from favorites" : "Add to favorites"}
+          >
+            <Heart className={`h-4 w-4 ${favorited ? "fill-current" : ""}`} />
+          </button>
           {castAvailable ? (
             <button
               type="button"
@@ -417,9 +361,8 @@ export function PlayerBar() {
               <Cast className="h-4 w-4" />
             </button>
           ) : null}
-          <SleepTimer />
 
-          <div className="hidden items-center gap-3 sm:flex">
+          <div className="hidden items-center gap-3 sm:flex phone:hidden">
             <button
               type="button"
               onClick={handleToggleMute}
@@ -443,7 +386,7 @@ export function PlayerBar() {
             />
           </div>
 
-          <div ref={mobileVolumeRef} className="relative sm:hidden">
+          <div ref={mobileVolumeRef} className="relative sm:hidden phone:hidden">
             <button
               type="button"
               onClick={() => setShowMobileVolume((v) => !v)}

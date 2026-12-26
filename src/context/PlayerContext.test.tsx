@@ -22,12 +22,17 @@ import type { Station } from "@/src/lib/station";
 
 const mocks = vi.hoisted(() => ({
   reportStationPlay: vi.fn(() => Promise.resolve()),
+  playCue: vi.fn<(volume: number) => Promise<void>>(() => Promise.resolve()),
+  startKeepAlive: vi.fn(),
+  stopKeepAlive: vi.fn(),
+  stopCue: vi.fn(),
   hlsInstances: [] as Array<{
     src: string | null;
     config?: Record<string, unknown>;
     handlers: Map<string, Array<(event: string, data: unknown) => void>>;
     emit: (event: string, data?: unknown) => void;
     startLoad: ReturnType<typeof vi.fn>;
+    stopLoad: ReturnType<typeof vi.fn>;
     recoverMediaError: ReturnType<typeof vi.fn>;
     destroy: ReturnType<typeof vi.fn>;
   }>,
@@ -35,6 +40,18 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/src/lib/radio-browser-hosts", () => ({
   reportStationPlay: mocks.reportStationPlay,
+}));
+
+vi.mock("@/src/lib/cue", () => ({
+  playOutageCue: mocks.playCue,
+  stopCue: mocks.stopCue,
+  unlockCues: () => {},
+}));
+
+vi.mock("@/src/lib/keep-alive", () => ({
+  startKeepAlive: mocks.startKeepAlive,
+  stopKeepAlive: mocks.stopKeepAlive,
+  unlockKeepAlive: () => {},
 }));
 
 vi.mock("hls.js", () => {
@@ -53,6 +70,7 @@ vi.mock("hls.js", () => {
     src: string | null = null;
     handlers = new Map<string, Array<(event: string, data: unknown) => void>>();
     startLoad = vi.fn();
+    stopLoad = vi.fn();
     recoverMediaError = vi.fn();
     destroy = vi.fn();
     constructor(public config?: Record<string, unknown>) {
@@ -188,6 +206,9 @@ beforeEach(() => {
   localStorage.clear();
   installFakeAudio();
   mocks.reportStationPlay.mockClear();
+  mocks.playCue.mockClear();
+  mocks.startKeepAlive.mockClear();
+  mocks.stopKeepAlive.mockClear();
   mocks.hlsInstances.length = 0;
   mediaHandlers.clear();
   fakeMediaSession.metadata = null;
@@ -571,6 +592,32 @@ describe("next and previous", () => {
 });
 
 describe("Surprise me", () => {
+  it("is what play does until a station is loaded, then it plays and pauses", async () => {
+    const { audio } = setup();
+    const pool = [makeStation(), makeStation(), makeStation()];
+    act(() => player.setSurprisePool(pool));
+    act(() => player.togglePlay());
+    await advance();
+    await fire(audio, "playing");
+    const picked = player.currentStation?.stationuuid;
+    expect(pool.map((s) => s.stationuuid)).toContain(picked);
+
+    act(() => player.togglePlay());
+    expect(player.isPlaying).toBe(false);
+    act(() => player.togglePlay());
+    await advance();
+    expect(player.isPlaying).toBe(true);
+    expect(player.currentStation?.stationuuid).toBe(picked);
+  });
+
+  it("says so when the stations can't be loaded", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("x"))));
+    setup();
+    act(() => player.togglePlay());
+    await advance();
+    expect(screen.getByRole("status").textContent).toMatch(/internet/);
+  });
+
   it("only ever picks definitely Tamil stations, on next as well", async () => {
     setup();
     const mixed = Array.from({ length: 10 }, () =>
@@ -708,6 +755,66 @@ describe("shuffle", () => {
     );
   });
 
+  it("previous after Surprise me goes back to the station before it", async () => {
+    setup();
+    const chosen = makeStation();
+    await play(chosen, [chosen, makeStation()]);
+    act(() => player.playRandom([makeStation(), makeStation(), makeStation()]));
+    await advance();
+    expect(player.currentStation?.stationuuid).not.toBe(chosen.stationuuid);
+
+    act(() => player.playPrevious());
+    await advance();
+    expect(player.currentStation?.stationuuid).toBe(chosen.stationuuid);
+    expect(player.shuffle).toBe(true);
+  });
+
+  it("next after previous returns to the station that was playing", async () => {
+    setup();
+    const pool = Array.from({ length: 30 }, () => makeStation());
+    act(() => player.playRandom(pool));
+    await advance();
+    const visited = [player.currentStation?.stationuuid];
+    for (let i = 0; i < 3; i += 1) {
+      act(() => player.playNext());
+      await advance();
+      visited.push(player.currentStation?.stationuuid);
+    }
+    for (const id of [visited[2], visited[1]]) {
+      act(() => player.playPrevious());
+      await advance();
+      expect(player.currentStation?.stationuuid).toBe(id);
+    }
+    for (const id of [visited[2], visited[3]]) {
+      act(() => player.playNext());
+      await advance();
+      expect(player.currentStation?.stationuuid).toBe(id);
+    }
+    // And back again.
+    act(() => player.playPrevious());
+    await advance();
+    expect(player.currentStation?.stationuuid).toBe(visited[2]);
+  });
+
+  it("choosing a station ends shuffle only if Surprise me started it", async () => {
+    setup();
+    const [a, b, c] = [makeStation(), makeStation(), makeStation()];
+    act(() => player.playRandom([a, b, c]));
+    await advance();
+    act(() => player.playNext());
+    await advance();
+    expect(player.shuffle).toBe(true);
+    await play(a, [a, b, c]);
+    expect(player.shuffle).toBe(false);
+    act(() => player.playNext());
+    await advance();
+    expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+
+    act(() => player.toggleShuffle());
+    await play(c, [a, b, c]);
+    expect(player.shuffle).toBe(true);
+  });
+
   it("loads the whole catalogue when switched on from a single station", async () => {
     const catalogue = Array.from({ length: 3 }, () => makeStation());
     const fetchMock = vi.fn(async () => ({
@@ -740,6 +847,33 @@ describe("HLS streams", () => {
       url: "https://hls.example/backup.m3u8",
     });
   }
+
+  async function startLiveHls() {
+    const { audio } = setup();
+    await startHls();
+    const [hls] = mocks.hlsInstances;
+    await act(async () => hls.emit("hlsManifestParsed"));
+    await advance();
+    await fire(audio, "playing");
+    return { audio, hls };
+  }
+
+  it("fetches at once when the internet returns while audio still plays", async () => {
+    const { hls } = await startLiveHls();
+    await network("offline");
+    await network("online");
+    expect(hls.startLoad).toHaveBeenCalledTimes(1);
+    expect(player.isReconnecting).toBe(false);
+    expect(mocks.hlsInstances).toHaveLength(1);
+  });
+
+  it("reconnects without waiting for hls.js when the internet is down", async () => {
+    const { audio } = await startLiveHls();
+    noInternet();
+    await fire(audio, "waiting");
+    await advance();
+    expect(player.isReconnecting).toBe(true);
+  });
 
   async function startHls() {
     act(() => player.playStation(hlsStation()));
@@ -830,6 +964,25 @@ describe("HLS streams", () => {
     expect(hls.destroy).not.toHaveBeenCalled();
   });
 });
+
+/** The site's server stops answering; `internet.up = true` brings it back. */
+function noInternet() {
+  const internet = { up: false };
+  const fetchMock = vi.fn(() =>
+    internet.up
+      ? Promise.resolve(new Response(null, { status: 200 }))
+      : Promise.reject(new TypeError("Failed to fetch")),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return Object.assign(internet, { fetchMock });
+}
+
+async function network(type: "online" | "offline") {
+  await act(async () => {
+    window.dispatchEvent(new Event(type));
+  });
+  await advance();
+}
 
 describe("when the connection drops mid-play", () => {
   async function playLive(station = twoLinkStation()) {
@@ -994,6 +1147,7 @@ describe("when the connection drops mid-play", () => {
   it("waits while offline and reconnects as soon as the network is back", async () => {
     const { audio } = await playLive();
     const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    noInternet();
 
     await fire(audio, "error");
     await advance(30_000);
@@ -1035,6 +1189,128 @@ describe("when the connection drops mid-play", () => {
     expect(playedSources).toHaveLength(0);
   });
 
+  it("checks for internet every half second for as long as it is down", async () => {
+    const { audio } = await playLive();
+    const internet = noInternet();
+    await fire(audio, "error");
+    await advance(60_000);
+    const before = internet.fetchMock.mock.calls.length;
+    await advance(10_000);
+    expect(internet.fetchMock.mock.calls.length - before).toBe(20);
+
+    internet.up = true;
+    playedSources = [];
+    await advance(500);
+    expect(playedSources).toHaveLength(1);
+    // Answered once: only the station is retried from now on.
+    const calls = internet.fetchMock.mock.calls.length;
+    await advance(3_000);
+    expect(internet.fetchMock.mock.calls.length).toBe(calls);
+  });
+
+  it("starts reconnecting the moment the audio stops when offline", async () => {
+    const { audio } = await playLive();
+    noInternet();
+    await network("offline");
+    expect(player.isReconnecting).toBe(false); // downloaded audio plays on
+
+    await fire(audio, "waiting");
+    expect(player.isReconnecting).toBe(true);
+  });
+
+  it("reconnects at once if the internet returned before the audio ran out", async () => {
+    const { audio } = await playLive();
+    await network("offline");
+    await network("online");
+    expect(playedSources).toHaveLength(0);
+
+    await fire(audio, "waiting");
+    await advance();
+    expect(playedSources).toEqual(["https://a.example/live"]);
+    await fire(audio, "playing");
+    expect(mocks.playCue).not.toHaveBeenCalled();
+  });
+
+  it("does not interrupt a try made after the internet came back", async () => {
+    const { audio } = await playLive();
+    const internet = noInternet();
+    await network("offline");
+    await fire(audio, "waiting");
+    await advance(3_000);
+    playedSources = [];
+
+    internet.up = true;
+    await network("online");
+    await network("online");
+    await advance(5_000);
+    expect(playedSources).toHaveLength(1);
+  });
+
+  it("reconnects when the site answers even if the browser says offline", async () => {
+    const { audio } = await playLive();
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await fire(audio, "error");
+    await advance(500);
+    expect(playedSources).toEqual(["https://a.example/live"]);
+    onLine.mockRestore();
+  });
+
+  it("waits out an outage of up to 30 minutes", async () => {
+    const { audio } = await playLive();
+    const internet = noInternet();
+    await fire(audio, "error");
+    await advance(29 * 60_000);
+    expect(player.isReconnecting).toBe(true);
+
+    playedSources = [];
+    internet.up = true;
+    await advance(500);
+    expect(playedSources).toHaveLength(1);
+  });
+
+  it("gives up after 30 minutes without internet", async () => {
+    const { audio } = await playLive();
+    noInternet();
+    await fire(audio, "error");
+    await advance(30 * 60_000 + 2_000);
+    expect(player.isPlaying).toBe(false);
+    expect(player.errorMessage).toMatch(/Lost the connection/);
+  });
+
+  it("retries as soon as the app is opened again", async () => {
+    const { audio } = await playLive();
+    await fire(audio, "error");
+    await advance(500 + 2_500); // a try has been hanging
+    expect(playedSources).toHaveLength(1);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await advance();
+    expect(playedSources).toHaveLength(2);
+  });
+
+  it("ignores new speed estimates but follows a move to another network", async () => {
+    const connection = Object.assign(new EventTarget(), { type: "wifi" });
+    Object.defineProperty(navigator, "connection", {
+      value: connection,
+      configurable: true,
+    });
+    const { audio } = await playLive();
+    await fire(audio, "error");
+    await advance(500 + 2_500);
+    expect(playedSources).toHaveLength(1);
+
+    await act(async () => connection.dispatchEvent(new Event("change")));
+    await advance();
+    expect(playedSources).toHaveLength(1);
+
+    connection.type = "cellular";
+    await act(async () => connection.dispatchEvent(new Event("change")));
+    await advance();
+    expect(playedSources).toHaveLength(2);
+    Reflect.deleteProperty(navigator, "connection");
+  });
+
   it("still treats a failure before any audio as a broken link", async () => {
     const { audio } = setup();
     await play(twoLinkStation());
@@ -1049,32 +1325,167 @@ describe("when the connection drops mid-play", () => {
   });
 });
 
-describe("sleep timer", () => {
-  it("stops the radio when time is up", async () => {
+describe("staying alive in the background during an outage", () => {
+  /** Whether the inaudible loop is on, going by the last call. */
+  const keptAlive = () =>
+    (mocks.startKeepAlive.mock.invocationCallOrder.at(-1) ?? 0) >
+    (mocks.stopKeepAlive.mock.invocationCallOrder.at(-1) ?? 0);
+
+  async function playLive() {
     const { audio } = setup();
-    await play(makeStation());
+    await play(twoLinkStation());
     await fire(audio, "playing");
+    return audio;
+  }
 
-    act(() => player.setSleepTimer(15));
-    expect(player.sleepEndsAt).not.toBeNull();
+  it("lasts from the drop until the station plays again", async () => {
+    const audio = await playLive();
+    expect(keptAlive()).toBe(false);
+    const internet = noInternet();
+    await network("offline");
+    expect(keptAlive()).toBe(true); // before the audio runs out
+    await fire(audio, "waiting");
+    await advance(10 * 60_000);
+    expect(keptAlive()).toBe(true);
 
-    await advance(15 * 60_000 - 1);
-    expect(player.isPlaying).toBe(true);
-
-    await advance(1);
-    expect(player.isPlaying).toBe(false);
-    expect(player.sleepEndsAt).toBeNull();
+    internet.up = true;
+    await network("online");
+    expect(keptAlive()).toBe(true); // still connecting
+    await fire(audio, "playing");
+    expect(keptAlive()).toBe(false);
   });
 
-  it("can be turned off", async () => {
+  it("ends when the listener pauses, or when the player gives up", async () => {
+    const audio = await playLive();
+    noInternet();
+    await fire(audio, "error");
+    act(() => player.togglePlay());
+    expect(keptAlive()).toBe(false);
+
+    act(() => player.togglePlay());
+    await fire(audio, "playing");
+    await fire(audio, "error");
+    expect(keptAlive()).toBe(true);
+    await advance(30 * 60_000 + 2_000);
+    expect(keptAlive()).toBe(false);
+  });
+
+  it("is not used while paused", async () => {
+    await playLive();
+    act(() => player.togglePlay());
+    await network("offline");
+    expect(keptAlive()).toBe(false);
+  });
+});
+
+describe("outage tone", () => {
+  const cues = () => mocks.playCue.mock.calls.length;
+
+  async function playLive() {
     const { audio } = setup();
+    await play(twoLinkStation());
+    await fire(audio, "playing");
+    return audio;
+  }
+
+  it("plays one tone when the radio goes quiet, and none when it returns", async () => {
+    const audio = await playLive();
+    const internet = noInternet();
+    await network("offline");
+    expect(cues()).toBe(0); // still audible
+
+    await fire(audio, "waiting");
+    expect(cues()).toBe(1);
+    await advance(20_000);
+    expect(cues()).toBe(1);
+
+    internet.up = true;
+    await network("online");
+    expect(cues()).toBe(1); // not until audio is really back
+
+    await fire(audio, "playing");
+    expect(cues()).toBe(1);
+    expect(audio.volume).toBeCloseTo(0.8);
+  });
+
+  it("notices Wi-Fi that is connected but has no internet", async () => {
+    const audio = await playLive();
+    // Checks hang, as they do on such a network, until they are aborted.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () =>
+              reject(new DOMException("fake", "AbortError")),
+            );
+          }),
+      ),
+    );
+    await fire(audio, "waiting");
+    await advance(1_900);
+    expect(cues()).toBe(0);
+    await advance(200);
+    expect(cues()).toBe(1);
+    expect(player.isReconnecting).toBe(true);
+  });
+
+  it("stays silent when only the station's own server fails", async () => {
+    const audio = await playLive();
+    await fire(audio, "error");
+    await advance(1_000);
+    await fire(audio, "playing");
+    await fire(audio, "waiting");
+    await advance(7_000);
+    await fire(audio, "playing");
+    expect(cues()).toBe(0);
+    expect(audio.volume).toBeCloseTo(0.8);
+  });
+
+  it("stays silent on play, pause and changing station", async () => {
+    const audio = await playLive();
+    act(() => player.togglePlay());
+    await advance();
+    act(() => player.togglePlay());
+    await fire(audio, "playing");
     await play(makeStation());
     await fire(audio, "playing");
+    expect(cues()).toBe(0);
+  });
 
-    act(() => player.setSleepTimer(15));
-    act(() => player.setSleepTimer(null));
-    await advance(30 * 60_000);
-    expect(player.isPlaying).toBe(true);
+  it("stays silent when a station is started without internet", async () => {
+    const { audio } = setup();
+    noInternet();
+    await network("offline");
+    await play(twoLinkStation());
+    await fire(audio, "error");
+    await advance(30_000);
+    expect(cues()).toBe(0);
+  });
+
+  it("stays silent when the internet drops while paused", async () => {
+    await playLive();
+    act(() => player.togglePlay());
+    noInternet();
+    await network("offline");
+    await advance(10_000);
+    expect(cues()).toBe(0);
+  });
+
+  it("is not repeated when the listener pauses or changes station", async () => {
+    const audio = await playLive();
+    const internet = noInternet();
+    await network("offline");
+    await fire(audio, "waiting");
+    expect(cues()).toBe(1);
+
+    act(() => player.togglePlay());
+    internet.up = true;
+    await network("online");
+    await play(makeStation());
+    await fire(audio, "playing");
+    expect(cues()).toBe(1);
+    expect(audio.volume).toBeCloseTo(0.8);
   });
 });
 
@@ -1115,6 +1526,18 @@ describe("lock screen and headphone controls", () => {
 });
 
 describe("volume", () => {
+  it("is full on a phone, whose volume keys do the rest", () => {
+    localStorage.setItem("isai-flow-volume", "0");
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { audio } = setup();
+    expect(audio.volume).toBe(1);
+    expect(localStorage.getItem("isai-flow-volume")).toBe("0");
+  });
+
   it("applies, clamps and remembers the volume", async () => {
     const { audio } = setup();
 

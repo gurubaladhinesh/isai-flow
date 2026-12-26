@@ -3,6 +3,14 @@
 /* Short windows, e.g. a laptop browser at 100% zoom with its toolbars. */
 @custom-variant short (@media (max-height: 800px));
 
+/* Phones, upright or sideways: their volume keys replace the volume slider.
+   Keep in step with PHONE_QUERY in src/context/PlayerContext.tsx. */
+@custom-variant phone {
+  @media (pointer: coarse) and (max-width: 639px), (pointer: coarse) and (max-height: 499px) {
+    @slot;
+  }
+}
+
 @theme {
   --color-ink: #14211d;
 }
@@ -25,6 +33,8 @@
     --warm: #b4652a;
     --warm-soft: rgba(232, 140, 60, 0.14);
     --danger: #c2412d;
+    --favorite: #d81f43;
+    --favorite-on-dark: #ff4d6a;
     --font-display: "Outfit", system-ui, sans-serif;
     --font-body: "Noto Sans Tamil", "Outfit", system-ui, sans-serif;
   }
