@@ -163,9 +163,18 @@ export function isDefinitelyTamil(
     : languages.every((language) => TAMIL_NAME.test(language));
 }
 
+const SHORT_COUNTRY_NAMES: Record<string, string> = {
+  "The United Kingdom Of Great Britain And Northern Ireland": "UK",
+};
+
+/** The country as shown in chips and labels; Radio Browser's name can be long. */
+export function getCountryLabel(country: string): string {
+  return SHORT_COUNTRY_NAMES[country] ?? country;
+}
+
 /** Short place label for tiles and the player: state, else country. */
 export function getStationPlace(station: Pick<Station, "state" | "country">): string {
-  return station.state || station.country || "Tamil";
+  return station.state || getCountryLabel(station.country) || "Tamil";
 }
 
 /** Removes accents so "Tamil Nādu" matches "tamil nadu". */

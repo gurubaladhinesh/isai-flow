@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getCountryLabel,
   getStationDisplayName,
   getStationLanguage,
   getStationPlace,
@@ -140,5 +141,16 @@ describe("isBlockedStation", () => {
   it("keeps other stations", () => {
     expect(isBlockedStation({ name: "SLBC CIR", country: "Sri Lanka" })).toBe(false);
     expect(isBlockedStation({ name: "Suryan FM", country: "India" })).toBe(false);
+  });
+});
+
+describe("getCountryLabel", () => {
+  const uk = "The United Kingdom Of Great Britain And Northern Ireland";
+
+  it("shortens the United Kingdom and leaves others alone", () => {
+    expect(getCountryLabel(uk)).toBe("UK");
+    expect(getCountryLabel("Sri Lanka")).toBe("Sri Lanka");
+    expect(getStationPlace({ state: "", country: uk })).toBe("UK");
+    expect(getStationPlace({ state: "England", country: uk })).toBe("England");
   });
 });

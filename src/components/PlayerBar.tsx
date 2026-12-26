@@ -19,6 +19,7 @@ import { formatDataPerHour } from "@/src/lib/stream";
 import {
   getStationDisplayName,
   getStationLanguage,
+  getCountryLabel,
   getStationPlace,
   parseStationTags,
   type Station,
@@ -27,7 +28,7 @@ import { StationArtworkThumb } from "@/src/components/StationArtwork";
 
 /** Brief station details shown when hovering (or tabbing to) the player's station. */
 function StationHoverCard({ station, id }: { station: Station; id: string }) {
-  const place = [station.state, station.country].filter(Boolean).join(", ");
+  const place = [station.state, getCountryLabel(station.country)].filter(Boolean).join(", ");
   const language = getStationLanguage(station).split(",")[0];
   const quality = [
     station.bitrate ? `${station.bitrate} kbps` : null,

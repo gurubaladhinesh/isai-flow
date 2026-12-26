@@ -10,7 +10,11 @@ import {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { Gauge, Search, Shuffle, X } from "lucide-react";
-import { isDefinitelyTamil, type Station } from "@/src/lib/station";
+import {
+  getCountryLabel,
+  isDefinitelyTamil,
+  type Station,
+} from "@/src/lib/station";
 import { StationDirectory } from "@/src/components/StationDirectory";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { stationMatchesQuery } from "@/src/lib/station-search";
@@ -165,7 +169,7 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
       .slice(0, MAX_COUNTRY_CHIPS)
       .map((country) => ({
         id: `country:${country.name}`,
-        label: country.name,
+        label: getCountryLabel(country.name),
         count: country.count,
         matches: (station: Station) => station.country === country.name,
       }));
