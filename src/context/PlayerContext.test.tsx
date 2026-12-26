@@ -15,6 +15,7 @@ import {
 } from "vitest";
 import { useEffect } from "react";
 import { PlayerProvider, usePlayer } from "@/src/context/PlayerContext";
+import { markStationFailed, readFailedIds } from "@/src/lib/failed-stations";
 import { makeStation } from "@/src/test/stations";
 import type { Station } from "@/src/lib/station";
 
@@ -693,6 +694,73 @@ describe("Surprise me", () => {
     await advance(60_000);
     expect(player.currentStation?.stationuuid).toBe(playing);
     expect(playedSources).toHaveLength(1);
+  });
+});
+
+describe("suggested stations", () => {
+  const suggest = async (station: Station, list: Station[]) => {
+    act(() => player.playSuggested(station, list, "right_now"));
+    await advance();
+  };
+
+  it("moves on to the next suggestion after 8 silent seconds, and says so", async () => {
+    const { audio } = setup();
+    const [a, b, c] = [makeStation(), makeStation(), makeStation()];
+    await suggest(b, [a, b, c]);
+
+    await advance(8_000);
+    expect(player.currentStation?.stationuuid).toBe(c.stationuuid);
+    expect(screen.getByRole("status").textContent).toMatch(/isn’t responding/);
+    expect(readFailedIds()).toBe(b.stationuuid);
+
+    await fire(audio, "playing");
+    await advance(60_000);
+    expect(player.currentStation?.stationuuid).toBe(c.stationuuid);
+    expect(player.errorMessage).toBeNull();
+  });
+
+  it("wraps around, stops after three, and then blames none of them", async () => {
+    setup();
+    defaultOutcome = "NotSupportedError";
+    const list = Array.from({ length: 5 }, () => makeStation());
+    await suggest(list[4], list);
+    await advance(10_000);
+
+    expect([...new Set(playedSources)]).toEqual(
+      [list[4], list[0], list[1]].map((s) => s.url_resolved),
+    );
+    expect(player.isPlaying).toBe(false);
+    expect(player.errorMessage).not.toBeNull();
+    expect(readFailedIds()).toBe("");
+  });
+
+  it("stays on a station chosen by hand, but remembers that it failed", async () => {
+    setup();
+    defaultOutcome = "NotSupportedError";
+    const [a, b] = [makeStation(), makeStation()];
+    await play(a, [a, b]);
+    await advance(10_000);
+    expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+    expect(player.errorMessage).not.toBeNull();
+    expect(readFailedIds()).toBe(a.stationuuid);
+  });
+
+  it("forgets a failure once the station plays", async () => {
+    const { audio } = setup();
+    const a = makeStation();
+    markStationFailed(a.stationuuid);
+    await play(a);
+    await fire(audio, "playing");
+    expect(readFailedIds()).toBe("");
+  });
+
+  it("does not move on after the listener pauses", async () => {
+    setup();
+    const [a, b] = [makeStation(), makeStation()];
+    await suggest(a, [a, b]);
+    act(() => player.togglePlay());
+    await advance(60_000);
+    expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
   });
 });
 

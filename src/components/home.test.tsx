@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RightNow } from "@/src/components/RightNow";
 import { StationDirectory } from "@/src/components/StationDirectory";
+import { FAILED_FOR_MS, markStationFailed } from "@/src/lib/failed-stations";
 import { makeStation } from "@/src/test/stations";
 import type { Station } from "@/src/lib/station";
 
@@ -14,12 +15,14 @@ vi.mock("@/src/context/PlayerContext", () => ({
 }));
 
 const playStation = vi.fn();
+const playSuggested = vi.fn();
 const togglePlay = vi.fn();
 const toggleFavorite = vi.fn();
 
 function setPlayer(currentStation: Station | null, isPlaying = false, isCued = false) {
   player.current = {
     playStation,
+    playSuggested,
     togglePlay,
     toggleFavorite,
     currentStation,
@@ -35,6 +38,7 @@ const retro = makeStation({ name: "80s Tamil Hits" });
 const stations = [vijay, bakthi, retro];
 
 beforeEach(() => {
+  window.localStorage.clear();
   vi.clearAllMocks();
   setPlayer(null);
 });
@@ -102,11 +106,21 @@ describe("RightNow", () => {
     vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
     render(<RightNow stations={stations} />);
     fireEvent.click(screen.getByRole("button", { name: "Play Vijay FM" }));
-    expect(playStation).toHaveBeenCalledWith(
+    expect(playSuggested).toHaveBeenCalledWith(
       vijay,
       [bakthi, vijay, retro],
       "right_now",
     );
+  });
+
+  it("stops suggesting a station that fails, for half an hour", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
+    render(<RightNow stations={stations} />);
+    act(() => markStationFailed(bakthi.stationuuid));
+    expect(screen.queryByText("Tamil Bakthi")).toBeNull();
+    act(() => vi.advanceTimersByTime(FAILED_FOR_MS + 60_000));
+    expect(screen.getByText("Tamil Bakthi")).toBeTruthy();
   });
 
   it("is built on the server without guessing the time", () => {

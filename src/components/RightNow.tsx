@@ -16,6 +16,10 @@ import {
   type DayPartId,
 } from "@/src/lib/day-parts";
 import {
+  readFailedIds,
+  subscribeFailedStations,
+} from "@/src/lib/failed-stations";
+import {
   getStationDisplayName,
   getStationPlace,
   type Station,
@@ -37,10 +41,11 @@ const readDayPartId = () => getDayPartId(new Date().getHours());
 // clock: it sends the most played stations, and the browser takes over.
 const readNoDayPartId = () => null;
 const readNoLowDataState = () => "" as const;
+const readNoFailedIds = () => "";
 
 /** The top of the home page: stations that suit the listener's time of day. */
 export function RightNow({ stations }: { stations: Station[] }) {
-  const { playStation, togglePlay, currentStation, isPlaying, isCued } =
+  const { playSuggested, togglePlay, currentStation, isPlaying, isCued } =
     usePlayer();
   const clockPartId = useSyncExternalStore<DayPartId | null>(
     subscribeClock,
@@ -54,14 +59,22 @@ export function RightNow({ stations }: { stations: Station[] }) {
   const lowData = isLowDataOn(
     useSyncExternalStore(subscribeLowData, readLowDataState, readNoLowDataState),
   );
-  const picks = useMemo(
-    () =>
-      pickStations(
-        lowData ? stations.filter(isLowDataStation) : stations,
-        part,
-      ),
-    [stations, part, lowData],
+  const failedIds = useSyncExternalStore(
+    subscribeFailedStations,
+    readFailedIds,
+    readNoFailedIds,
   );
+  const picks = useMemo(() => {
+    const failed = new Set(failedIds.split(","));
+    return pickStations(
+      stations.filter(
+        (station) =>
+          !failed.has(station.stationuuid) &&
+          (!lowData || isLowDataStation(station)),
+      ),
+      part,
+    );
+  }, [stations, part, lowData, failedIds]);
 
   const background = part?.background ?? "#d6f0ea";
   const foreground = part?.foreground ?? "#14211d";
@@ -144,7 +157,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
                   onClick={() =>
                     isCurrent
                       ? togglePlay()
-                      : playStation(station, picks, "right_now")
+                      : playSuggested(station, picks, "right_now")
                   }
                   aria-label={`${active ? "Pause" : "Play"} ${name}`}
                   className="flex min-h-16 w-full items-center gap-4 py-2.5 text-left focus-visible:outline-current"

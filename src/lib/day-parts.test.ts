@@ -52,6 +52,12 @@ describe("pickStations", () => {
     expect(pickStations(all, null, 2)).toEqual([film, fm]);
   });
 
+  it("leaves out stations with only http links", () => {
+    const url = "http://stream.example/live";
+    const blocked = makeStation({ name: "Bakthi", url, url_resolved: url });
+    expect(pickStations([blocked, ...all], part("dawn"))).not.toContain(blocked);
+  });
+
   it("leaves out stations that may not be Tamil", () => {
     const mixed = makeStation({
       name: "World Bakthi",

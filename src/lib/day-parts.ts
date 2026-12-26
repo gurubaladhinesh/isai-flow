@@ -1,5 +1,6 @@
 import { getPrimaryGenre } from "@/src/lib/categories";
 import { isDefinitelyTamil, type Station } from "@/src/lib/station";
+import { isInsecureOnly } from "@/src/lib/stream";
 
 /** A stretch of the day, and the kinds of station that suit it. */
 export interface DayPart {
@@ -91,7 +92,8 @@ export const PICK_COUNT = 6;
 /**
  * The stations to suggest, taking turns between the part's genres and most
  * played first (`stations` is in that order). Only certainly Tamil stations
- * are suggested. When the genres run short, or no part is given, the most
+ * are suggested, and none with only http links, which browsers usually block
+ * on a secure site. When the genres run short, or no part is given, the most
  * played stations fill the rest.
  */
 export function pickStations(
@@ -99,7 +101,9 @@ export function pickStations(
   part: DayPart | null,
   limit = PICK_COUNT,
 ): Station[] {
-  const tamil = stations.filter(isDefinitelyTamil);
+  const tamil = stations.filter(
+    (station) => isDefinitelyTamil(station) && !isInsecureOnly(station),
+  );
   const lists = (part?.genres ?? []).map((slug) =>
     tamil.filter((station) => getPrimaryGenre(station)?.slug === slug),
   );
