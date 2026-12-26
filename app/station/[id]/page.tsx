@@ -20,6 +20,7 @@ import {
   formatDataPerHour,
   formatStreamCost,
   isInsecureOnly,
+  needsNewTab,
 } from "@/src/lib/stream";
 import { StationGrid } from "@/src/components/StationGrid";
 import {
@@ -54,11 +55,12 @@ import {
   getStationOgImage,
 } from "@/src/lib/seo";
 import {
-  buildStationDiasporaNote,
+  buildStationAbout,
+  buildStationDescription,
   buildStationFaqs,
-  buildStationIntro,
-  buildStationListeningGuide,
+  buildStationTitle,
 } from "@/src/lib/station-content";
+import { getStationFacts } from "@/src/lib/station-facts";
 
 export const revalidate = 3600;
 
@@ -135,8 +137,8 @@ export async function generateMetadata({ params }: PageProps) {
   const ogImage = getStationOgImage(station);
 
   return {
-    title: `${baseTitle} Live – Listen Online Free | ${SITE_NAME}`,
-    description: `Listen to ${baseTitle} live now — free, in your browser, with no app or sign-up. ${location ? `Tamil radio from ${location}, ` : ""}${bitrateInfo} stream that keeps playing in the background.`,
+    title: `${buildStationTitle(station)} | ${SITE_NAME}`,
+    description: buildStationDescription(station),
     keywords: [
       `${baseTitle} online`,
       `listen ${baseTitle}`,
@@ -212,8 +214,9 @@ export default async function StationPage({ params }: PageProps) {
   const stationPath = getStationUrl(station);
   const stationUrl = `${SITE_URL}${stationPath}`;
   const faqs = buildStationFaqs(station);
-  const insecureOnly = isInsecureOnly(station);
-  const playableAlternative = insecureOnly
+  const facts = getStationFacts(station);
+  const opensInNewTab = needsNewTab(station);
+  const playableAlternative = opensInNewTab
     ? relatedStations.find((item) => !isInsecureOnly(item))
     : undefined;
 
@@ -264,7 +267,7 @@ export default async function StationPage({ params }: PageProps) {
                 Live station
               </p>
               <h1 className="font-display text-2xl font-semibold tracking-tight break-words text-brand-gradient sm:text-4xl">
-                {displayName}
+                {facts?.heading ?? displayName}
               </h1>
             </div>
 
@@ -307,20 +310,19 @@ export default async function StationPage({ params }: PageProps) {
               <StationPlayControls
                 station={station}
                 queue={[station, ...relatedStations]}
+                openInNewTab={opensInNewTab}
               />
+              {facts?.onAirNote ? (
+                <p className="mt-3 text-sm font-medium text-[var(--text)]">
+                  {facts.onAirNote}
+                </p>
+              ) : null}
             </div>
-            {insecureOnly ? (
+            {opensInNewTab ? (
               <p className="col-span-2 max-w-xl rounded-2xl max-sm:order-3 border border-[var(--warm)]/30 bg-[var(--warm-soft)] px-4 py-3 text-sm text-[var(--text)]">
                 This station only streams over a plain http link, which
-                browsers block inside secure sites like this one. If it
-                doesn&apos;t play here, use{" "}
-                <a
-                  href="#stream-link"
-                  className="font-semibold text-[var(--warm)] underline underline-offset-2"
-                >
-                  Open stream in a new tab
-                </a>{" "}
-                below.
+                browsers block inside secure sites like this one, so it opens
+                in a new tab.
                 {playableAlternative ? (
                   <>
                     {" "}Or listen to a similar station that plays here:
@@ -347,11 +349,19 @@ export default async function StationPage({ params }: PageProps) {
           About {displayName}
         </h2>
         <div className="mt-4 space-y-3 text-sm leading-relaxed text-[var(--muted)] sm:text-base">
-          <p>{buildStationIntro(station)}</p>
-          <p>{buildStationListeningGuide(station)}</p>
-          <p>{buildStationDiasporaNote(station)}</p>
+          {buildStationAbout(station).map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
         </div>
         <dl className="mt-6 grid gap-4 border-t border-[var(--border)] pt-6 sm:grid-cols-2">
+          {facts?.details.map(({ label, value }) => (
+            <div key={label}>
+              <dt className="text-xs uppercase tracking-wide text-[var(--muted)]">
+                {label}
+              </dt>
+              <dd className="mt-1 text-sm text-[var(--text)]">{value}</dd>
+            </div>
+          ))}
           <div>
             <dt className="text-xs uppercase tracking-wide text-[var(--muted)]">
               Language

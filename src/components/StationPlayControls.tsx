@@ -1,17 +1,21 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Heart, CirclePause, CirclePlay } from "lucide-react";
+import { ExternalLink, Heart, CirclePause, CirclePlay } from "lucide-react";
 import { getStationDisplayName, type Station } from "@/src/lib/station";
 import { usePlayer } from "@/src/context/PlayerContext";
+import { stationEventParams, trackEvent } from "@/src/lib/analytics";
 
 export function StationPlayControls({
   station,
   queue,
+  openInNewTab = false,
 }: {
   station: Station;
   /** Stations next/previous move through after this one. */
   queue?: Station[];
+  /** Offer the stream in a new tab instead of Play, which can't work here. */
+  openInNewTab?: boolean;
 }) {
   const {
     playStation,
@@ -49,23 +53,41 @@ export function StationPlayControls({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <button
-        type="button"
-        onClick={handlePlay}
-        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--accent)]/20 transition hover:bg-[var(--accent-bright)]"
-      >
-        {isCurrent && isPlaying ? (
-          <>
-            <CirclePause className="h-5 w-5" />
-            <span>Pause</span>
-          </>
-        ) : (
-          <>
-            <CirclePlay className="h-5 w-5" />
-            <span>Play live</span>
-          </>
-        )}
-      </button>
+      {openInNewTab ? (
+        <a
+          href={station.url_resolved || station.url}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          onClick={() =>
+            trackEvent("stream_open_new_tab", {
+              ...stationEventParams(station),
+              place: "station_main_button",
+            })
+          }
+          className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--accent)]/20 transition hover:bg-[var(--accent-bright)]"
+        >
+          <ExternalLink className="h-5 w-5" />
+          <span>Open stream</span>
+        </a>
+      ) : (
+        <button
+          type="button"
+          onClick={handlePlay}
+          className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--accent)]/20 transition hover:bg-[var(--accent-bright)]"
+        >
+          {isCurrent && isPlaying ? (
+            <>
+              <CirclePause className="h-5 w-5" />
+              <span>Pause</span>
+            </>
+          ) : (
+            <>
+              <CirclePlay className="h-5 w-5" />
+              <span>Play live</span>
+            </>
+          )}
+        </button>
+      )}
 
       <button
         type="button"
