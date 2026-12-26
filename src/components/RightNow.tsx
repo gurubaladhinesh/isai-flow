@@ -201,18 +201,18 @@ export function RightNow({ stations }: { stations: Station[] }) {
                       : playStation(station, picks, "right_now")
                   }
                   aria-label={`${active ? "Pause" : "Play"} ${name}`}
-                  className="flex min-h-13 w-full items-center gap-4 py-1.5 text-left focus-visible:outline-current sm:min-h-16 sm:py-2.5"
+                  className="flex min-h-12 w-full items-center gap-4 py-1.5 text-left focus-visible:outline-current sm:min-h-16 sm:py-2.5"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="line-clamp-1 font-display text-base font-semibold leading-tight [overflow-wrap:anywhere] sm:line-clamp-2 sm:text-xl">
+                    <span className="line-clamp-1 font-display text-sm font-semibold leading-tight [overflow-wrap:anywhere] sm:line-clamp-2 sm:text-xl">
                       {name}
                     </span>
-                    <span className="mt-0.5 block truncate text-xs sm:text-sm">
+                    <span className="mt-0.5 block truncate text-[11px]/4 sm:text-sm/5">
                       {genre ? `${genre} · ` : ""}
                       {getStationPlace(station)}
                     </span>
                   </span>
-                  <Icon aria-hidden className="h-5 w-5 shrink-0 fill-current" />
+                  <Icon aria-hidden className="h-4 w-4 shrink-0 fill-current sm:h-5 sm:w-5" />
                 </button>
               </li>
             );
