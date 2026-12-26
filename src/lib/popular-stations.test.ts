@@ -17,7 +17,9 @@ describe("popular stations", () => {
       ["big-fm-tamil", "92.7"],
     ]) {
       expect(getPopularStationTitle(india(name)), name).toContain(frequency);
-      expect(getConfirmedFrequencies(india(name)), name).toContain(frequency);
+      expect(getConfirmedFrequencies(india(name))?.[0], name).toContain(
+        `${frequency} MHz: Chennai`,
+      );
     }
   });
 

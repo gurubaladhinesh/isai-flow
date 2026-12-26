@@ -376,7 +376,11 @@ export default async function StationPage({ params }: PageProps) {
               <dt className="text-xs uppercase tracking-wide text-[var(--muted)]">
                 FM frequencies
               </dt>
-              <dd className="mt-1 text-sm text-[var(--text)]">{frequencies}</dd>
+              {frequencies.map((line) => (
+                <dd key={line} className="mt-1 text-sm text-[var(--text)]">
+                  {line}
+                </dd>
+              ))}
             </div>
           ) : null}
           <div>

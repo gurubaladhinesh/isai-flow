@@ -16,8 +16,8 @@ interface PopularStation {
   title: string;
   /** The one listing that gets `title`, when the directory has several. */
   titlePattern?: RegExp;
-  /** Only officially confirmed ones; see below. */
-  frequencies?: string;
+  /** "MHz: cities" lines, only officially confirmed ones; see below. */
+  frequencies?: string[];
 }
 
 /**
@@ -30,29 +30,39 @@ const POPULAR_STATIONS: PopularStation[] = [
     pattern: /^hello fm\b/,
     country: "India",
     title: "Hello FM 106.4 Live – Chennai Tamil Radio Online",
-    frequencies:
-      "106.4 MHz in Chennai, Coimbatore, Madurai, Tiruchirappalli, Tirunelveli, Thoothukudi and Puducherry · 92.7 MHz in Erode · 91.5 MHz in Salem and Vellore",
+    frequencies: [
+      "106.4 MHz: Chennai, Coimbatore, Madurai, Tiruchirappalli, Tirunelveli, Thoothukudi and Puducherry",
+      "92.7 MHz: Erode",
+      "91.5 MHz: Salem and Vellore",
+    ],
   },
   {
     // Not Sooriyan FM, a separate station in Sri Lanka.
     pattern: /^suryan fm\b/,
     country: "India",
     title: "Suryan FM 93.5 Live – Chennai Tamil Radio Online",
-    frequencies:
-      "93.5 MHz in Chennai, Coimbatore, Madurai, Tiruchirappalli, Tirunelveli, Thoothukudi and Puducherry",
+    frequencies: [
+      "93.5 MHz: Chennai, Coimbatore, Madurai, Tiruchirappalli, Tirunelveli, Thoothukudi and Puducherry",
+    ],
   },
   {
     pattern: /^radio mirchi\b.*\bchennai\b/,
     country: "India",
     title: "Radio Mirchi 98.3 Chennai Live – Tamil Radio Online",
-    frequencies:
-      "98.3 MHz in Chennai, Coimbatore and Madurai · 95 MHz in Tiruchirappalli and Tirunelveli · 104 MHz in Puducherry",
+    frequencies: [
+      "98.3 MHz: Chennai, Coimbatore and Madurai",
+      "95 MHz: Tiruchirappalli and Tirunelveli",
+      "104 MHz: Puducherry",
+    ],
   },
   {
     pattern: /^radio city\b.*\bchennai\b/,
     country: "India",
     title: "Radio City 91.1 Chennai Live – Tamil Radio Online",
-    frequencies: "91.1 MHz in Chennai and Coimbatore · 91.9 MHz in Madurai",
+    frequencies: [
+      "91.1 MHz: Chennai and Coimbatore",
+      "91.9 MHz: Madurai",
+    ],
   },
   {
     pattern: /^big fm tamil\b/,
@@ -60,7 +70,9 @@ const POPULAR_STATIONS: PopularStation[] = [
     title: "Big FM 92.7 Tamil Live – Chennai Radio Online",
     // The listing whose stream plays on the site.
     titlePattern: /^big fm tamil$/,
-    frequencies: "92.7 MHz in Chennai and Puducherry",
+    frequencies: [
+      "92.7 MHz: Chennai and Puducherry",
+    ],
   },
   {
     pattern: /^air kodai fm$/,
@@ -99,6 +111,6 @@ export function getPopularStationTitle(station: Named): string | null {
 }
 
 /** A popular station's FM frequencies by city, or null when unconfirmed. */
-export function getConfirmedFrequencies(station: Named): string | null {
+export function getConfirmedFrequencies(station: Named): string[] | null {
   return findPopularStation(station)?.frequencies ?? null;
 }
