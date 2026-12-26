@@ -1,6 +1,12 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Pause, Play } from "lucide-react";
 import { SkyArc } from "@/src/components/SkyArc";
 import { usePlayer } from "@/src/context/PlayerContext";
@@ -49,6 +55,11 @@ const readNoMinutes = () => null;
 const readNoLowDataState = () => "" as const;
 const readNoFailedIds = () => "";
 
+// On phones a row runs to the section's edges and is swiped sideways; the
+// padding keeps focus outlines from being cut off.
+const SWIPE_ROW =
+  "-mx-5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:overflow-visible sm:px-0";
+
 /** The top of the home page: stations that suit the listener's time of day. */
 export function RightNow({ stations }: { stations: Station[] }) {
   const { playStation, togglePlay, currentStation, isPlaying, isCued } =
@@ -87,28 +98,46 @@ export function RightNow({ stations }: { stations: Station[] }) {
     );
   }, [stations, part, lowData, failedIds]);
 
+  // On a phone the selected time can be outside the row, so bring it to the
+  // middle. (scrollIntoView could also move the page.)
+  const timesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = timesRef.current;
+    const button = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !button) return;
+    const rowBox = row.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    row.scrollLeft +=
+      box.left + box.width / 2 - (rowBox.left + rowBox.width / 2);
+  }, [partId]);
+
   const background = part?.background ?? "#d6f0ea";
   const foreground = part?.foreground ?? "#14211d";
 
   return (
     <header
-      className="rounded-3xl px-5 pb-3 pt-5 transition-colors duration-300 sm:px-8 sm:pb-5 sm:pt-7"
+      className="rounded-3xl px-5 pb-2 pt-4 transition-colors duration-300 sm:px-8 sm:pb-5 sm:pt-7"
       style={{ background, color: foreground }}
     >
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+      <div className="flex flex-col gap-3 sm:gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
         <div className="min-w-0 flex-1">
           <h1 className="text-sm font-medium sm:text-base">
             Live Tamil radio, tuned for listening
           </h1>
-          <p className="mt-2 flex min-h-[2.1em] max-w-3xl items-end text-balance font-display text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl xl:text-6xl">
+          <p className="mt-1 flex min-h-[2.1em] max-w-3xl items-end text-balance font-display text-2xl font-semibold leading-[1.05] tracking-tight sm:mt-2 sm:text-5xl xl:text-6xl">
             {part?.title ?? "Film hits, bakthi, Carnatic and FM"}
           </p>
         </div>
         <SkyArc part={part} minutes={skyMinutes} />
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Time of day" className="flex flex-wrap gap-2">
+      <div className="mt-3 sm:mt-5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+        <div
+          ref={timesRef}
+          role="group"
+          aria-label="Time of day"
+          className={`flex gap-2 py-1 sm:flex-wrap sm:py-0 ${SWIPE_ROW}`}
+        >
           {DAY_PARTS.map((item) => {
             const selected = item.id === partId;
             return (
@@ -118,7 +147,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
                 onClick={() => setChosenPartId(item.id)}
                 aria-pressed={selected}
                 title={item.hours}
-                className="min-h-11 rounded-full border border-current px-4 text-sm font-medium focus-visible:outline-current"
+                className="min-h-11 shrink-0 rounded-full border border-current px-4 text-sm font-medium focus-visible:outline-current"
                 style={
                   selected
                     ? { background: foreground, color: background, borderColor: foreground }
@@ -130,13 +159,16 @@ export function RightNow({ stations }: { stations: Station[] }) {
             );
           })}
         </div>
-        <span className="text-sm sm:ml-2">{part?.hours ?? "Most played"}</span>
+        {/* Phones have no room for the hours; the sky above shows them. */}
+        <span className="hidden text-sm sm:ml-2 sm:inline">{part?.hours ?? "Most played"}</span>
       </div>
 
       {picks.length > 0 ? (
         <ul
+          // A new time of day starts from its first station again.
+          key={partId}
           aria-label="Suggested stations"
-          className="mt-5 grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3"
+          className={`mt-2 flex snap-x scroll-px-5 gap-x-5 pb-1 sm:mt-5 sm:grid sm:grid-cols-2 sm:gap-x-8 sm:pb-0 xl:grid-cols-3 ${SWIPE_ROW}`}
         >
           {picks.map((station) => {
             const isCurrent =
@@ -146,7 +178,10 @@ export function RightNow({ stations }: { stations: Station[] }) {
             const genre = getPrimaryGenre(station)?.chip;
             const Icon = active ? Pause : Play;
             return (
-              <li key={station.stationuuid} className="border-t border-current/40">
+              <li
+                key={station.stationuuid}
+                className="w-[62%] shrink-0 snap-start border-t border-current/40 sm:w-auto"
+              >
                 <button
                   type="button"
                   onClick={() =>
@@ -158,10 +193,10 @@ export function RightNow({ stations }: { stations: Station[] }) {
                   className="flex min-h-16 w-full items-center gap-4 py-2.5 text-left focus-visible:outline-current"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 font-display text-lg font-semibold leading-tight [overflow-wrap:anywhere] sm:text-xl">
+                    <span className="line-clamp-1 font-display text-base font-semibold leading-tight [overflow-wrap:anywhere] sm:line-clamp-2 sm:text-xl">
                       {name}
                     </span>
-                    <span className="mt-0.5 block truncate text-sm">
+                    <span className="mt-0.5 block truncate text-xs sm:text-sm">
                       {genre ? `${genre} · ` : ""}
                       {getStationPlace(station)}
                     </span>
