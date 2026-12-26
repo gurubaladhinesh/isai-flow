@@ -1,0 +1,224 @@
+"use client";
+
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { Pause, Play } from "lucide-react";
+import { SkyArc } from "@/src/components/SkyArc";
+import { usePlayer } from "@/src/context/PlayerContext";
+import { getPrimaryGenre } from "@/src/lib/categories";
+import {
+  isLowDataOn,
+  readLowDataState,
+  subscribeLowData,
+} from "@/src/lib/data-saver";
+import {
+  DAY_PARTS,
+  getDayPartId,
+  getMiddleMinutes,
+  pickStations,
+  type DayPartId,
+} from "@/src/lib/day-parts";
+import {
+  readFailedIds,
+  subscribeFailedStations,
+} from "@/src/lib/failed-stations";
+import {
+  getStationDisplayName,
+  getStationPlace,
+  type Station,
+} from "@/src/lib/station";
+import { isLowDataStation } from "@/src/lib/stream";
+
+/** Rechecks the clock each minute, and when a phone or tab wakes up. */
+function subscribeClock(onChange: () => void): () => void {
+  const timer = window.setInterval(onChange, 60_000);
+  document.addEventListener("visibilitychange", onChange);
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", onChange);
+  };
+}
+
+/** Minutes since midnight on the listener's clock. */
+const readMinutes = () => {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+};
+// The page is built ahead of time, so the server can't know the listener's
+// clock: it sends the most played stations, and the browser takes over.
+const readNoMinutes = () => null;
+const readNoLowDataState = () => "" as const;
+const readNoFailedIds = () => "";
+
+// On phones a row runs to the section's edges and is swiped sideways; the
+// padding keeps focus outlines from being cut off.
+const SWIPE_ROW =
+  "-mx-5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:overflow-visible sm:px-0";
+
+/** The top of the home page: stations that suit the listener's time of day. */
+export function RightNow({ stations }: { stations: Station[] }) {
+  const { playStation, togglePlay, currentStation, isPlaying, isCued } =
+    usePlayer();
+  const minutes = useSyncExternalStore<number | null>(
+    subscribeClock,
+    readMinutes,
+    readNoMinutes,
+  );
+  const clockPartId =
+    minutes === null ? null : getDayPartId(Math.floor(minutes / 60));
+  const [chosenPartId, setChosenPartId] = useState<DayPartId | null>(null);
+  const partId = chosenPartId ?? clockPartId;
+  const part = DAY_PARTS.find((item) => item.id === partId) ?? null;
+  // The sun shows the real time; for another part of the day, its middle.
+  const skyMinutes =
+    part && partId !== clockPartId ? getMiddleMinutes(part) : minutes;
+
+  const lowData = isLowDataOn(
+    useSyncExternalStore(subscribeLowData, readLowDataState, readNoLowDataState),
+  );
+  const failedIds = useSyncExternalStore(
+    subscribeFailedStations,
+    readFailedIds,
+    readNoFailedIds,
+  );
+  const picks = useMemo(() => {
+    const failed = new Set(failedIds.split(","));
+    return pickStations(
+      stations.filter(
+        (station) =>
+          !failed.has(station.stationuuid) &&
+          (!lowData || isLowDataStation(station)),
+      ),
+      part,
+    );
+  }, [stations, part, lowData, failedIds]);
+
+  // On a phone the selected time can be outside the row, so bring it to the
+  // middle. (scrollIntoView could also move the page.)
+  const timesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const showSelected = () => {
+      const row = timesRef.current;
+      const button = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (!row || !button) return;
+      const rowBox = row.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      row.scrollLeft +=
+        box.left + box.width / 2 - (rowBox.left + rowBox.width / 2);
+    };
+    showSelected();
+    // Turning the phone changes what fits.
+    window.addEventListener("resize", showSelected);
+    return () => window.removeEventListener("resize", showSelected);
+  }, [partId]);
+
+  const background = part?.background ?? "#d6f0ea";
+  const foreground = part?.foreground ?? "#14211d";
+
+  return (
+    <header
+      className="rounded-3xl px-5 pb-1 pt-3 transition-colors duration-300 sm:px-8 sm:pb-5 sm:pt-7"
+      style={{ background, color: foreground }}
+    >
+      <div className="flex flex-col gap-2 sm:gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+        <div className="min-w-0 flex-1">
+          <h1 className="sr-only sm:not-sr-only sm:text-base sm:font-medium">
+            Live Tamil radio, tuned for listening
+          </h1>
+          <p className="flex min-h-[2.1em] max-w-3xl items-end text-balance font-display text-2xl font-semibold leading-[1.05] tracking-tight sm:mt-2 sm:text-5xl xl:text-6xl">
+            {part?.title ?? "Film hits, bakthi, Carnatic and FM"}
+          </p>
+        </div>
+        <SkyArc part={part} minutes={skyMinutes} />
+      </div>
+
+      <div className="mt-2 sm:mt-5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+        <div
+          ref={timesRef}
+          role="group"
+          aria-label="Time of day"
+          className={`flex gap-1 py-1 sm:flex-wrap sm:gap-2 sm:py-0 ${SWIPE_ROW}`}
+        >
+          {DAY_PARTS.map((item) => {
+            const selected = item.id === partId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setChosenPartId(item.id)}
+                aria-pressed={selected}
+                title={item.hours}
+                className="min-h-11 shrink-0 rounded-full border border-current px-[7px] text-xs font-medium sm:px-4 sm:text-sm focus-visible:outline-current"
+                style={
+                  selected
+                    ? { background: foreground, color: background, borderColor: foreground }
+                    : undefined
+                }
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+        {/* Phones have no room for the hours; the sky above shows them. */}
+        <span className="hidden text-sm sm:ml-2 sm:inline">{part?.hours ?? "Most played"}</span>
+      </div>
+
+      {picks.length > 0 ? (
+        <ul
+          // A new time of day starts from its first station again.
+          key={partId}
+          aria-label="Suggested stations"
+          // Phones show three stations at a time, one below the other, with
+          // the next three peeking in from the edge. Those fill the width, so
+          // the first ones' play icons don't end up beside their names.
+          className={`mt-1 grid snap-x snap-mandatory scroll-px-5 grid-flow-col grid-rows-[repeat(3,auto)] gap-x-6 pb-1 sm:mt-5 sm:grid-flow-row sm:grid-cols-2 sm:grid-rows-none sm:gap-x-8 sm:pb-0 xl:grid-cols-3 ${
+            picks.length > 3 ? "grid-cols-[88%_100%]" : "grid-cols-[100%]"
+          } ${SWIPE_ROW}`}
+        >
+          {picks.map((station) => {
+            const isCurrent =
+              currentStation?.stationuuid === station.stationuuid && !isCued;
+            const active = isCurrent && isPlaying;
+            const name = getStationDisplayName(station.name);
+            const genre = getPrimaryGenre(station)?.chip;
+            const Icon = active ? Pause : Play;
+            return (
+              <li
+                key={station.stationuuid}
+                className="min-w-0 snap-start border-t border-current/40"
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    isCurrent
+                      ? togglePlay()
+                      : playStation(station, picks, "right_now")
+                  }
+                  aria-label={`${active ? "Pause" : "Play"} ${name}`}
+                  className="flex min-h-11 w-full items-center gap-4 py-1 text-left focus-visible:outline-current sm:min-h-16 sm:py-2.5"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-1 font-display text-sm font-semibold leading-tight [overflow-wrap:anywhere] sm:line-clamp-2 sm:text-xl">
+                      {name}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[11px]/4 sm:text-sm/5">
+                      {genre ? `${genre} · ` : ""}
+                      {getStationPlace(station)}
+                    </span>
+                  </span>
+                  <Icon aria-hidden className="h-4 w-4 shrink-0 fill-current sm:h-5 sm:w-5" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </header>
+  );
+}

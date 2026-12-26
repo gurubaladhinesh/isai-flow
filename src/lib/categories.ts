@@ -1,5 +1,6 @@
 import {
   getStationDisplayName,
+  isDefinitelyTamil,
   normalizeText,
   type Station,
 } from "@/src/lib/station";
@@ -27,6 +28,10 @@ export interface Genre {
   description: string;
   /** Page title (before the site name), worded the way people search. */
   seoTitle: string;
+  /** Marks the genre's stations in the directory. */
+  color: string;
+  /** A light background that `color` is readable on. */
+  tint: string;
 }
 
 export const GENRES: Genre[] = [
@@ -35,6 +40,8 @@ export const GENRES: Genre[] = [
     label: "Tamil Film Songs",
     seoTitle: "Tamil Film Songs Radio – Listen to Cinema Hits Live",
     chip: "Film songs",
+    color: "#1f6f61",
+    tint: "#d6f0ea",
     pattern:
       /film|cinema|kollywood|movie|hits|melod|songs|mellisai|melisai|ilaiyaraaja|ilayaraja|rahman|\barr\b|harris|chitra|viswanathan|\bmsv\b|mohan|superhit/,
     description:
@@ -45,6 +52,8 @@ export const GENRES: Genre[] = [
     label: "FM Radio",
     seoTitle: "Tamil FM Radio Stations List – Listen Live Online",
     chip: "FM",
+    color: "#2c5a86",
+    tint: "#dbe7f3",
     pattern: /fm/,
     description:
       "Tamil FM channels with live hosts, film music and local programming.",
@@ -54,6 +63,8 @@ export const GENRES: Genre[] = [
     label: "Retro & Evergreen",
     seoTitle: "Old Tamil Songs Radio – Retro & Evergreen Hits Live",
     chip: "Retro",
+    color: "#9c4f1b",
+    tint: "#f8e3d0",
     pattern: /retro|evergreen|oldhits|old hits|\bold\b|\bclassics?\b|70s|80s|90s|viswanathan|\bmsv\b/,
     description:
       "Evergreen Tamil songs from the 70s, 80s and 90s — the classics your family still sings along to.",
@@ -63,6 +74,8 @@ export const GENRES: Genre[] = [
     label: "Devotional",
     seoTitle: "Tamil Devotional Radio – Bakthi Songs Live Online",
     chip: "Devotional",
+    color: "#765c00",
+    tint: "#f6ebc4",
     pattern:
       /devotional|bhakti|bakthi|bhajan|aanmeega|spiritual|christian|catholic|gospel|worship|islam|quran|hindu|shaiva|shiva|religio|jehovah|thiruneri|dharisanam/,
     description:
@@ -73,6 +86,8 @@ export const GENRES: Genre[] = [
     label: "Carnatic & Classical",
     seoTitle: "Carnatic Music Radio – Tamil Classical Live Online",
     chip: "Carnatic",
+    color: "#7a3f7d",
+    tint: "#efdff0",
     pattern: /carnatic|classical|instrumental|ragam|raaga|\braga\b|veena|nadaswaram|kutcheri/,
     description:
       "Carnatic, classical and instrumental Tamil music — ragas, kritis and soothing instrumentals.",
@@ -82,6 +97,8 @@ export const GENRES: Genre[] = [
     label: "News & Talk",
     seoTitle: "Tamil News Radio – Live News & Talk Stations",
     chip: "News",
+    color: "#3f4a47",
+    tint: "#e1e7e5",
     pattern: /news|talk|\bibc\b|current affairs|slbc/,
     description:
       "Tamil news, current affairs and talk radio from India, Sri Lanka and the diaspora.",
@@ -91,6 +108,8 @@ export const GENRES: Genre[] = [
     label: "Comedy",
     seoTitle: "Tamil Comedy Radio – Listen Live Online",
     chip: "Comedy",
+    color: "#a93341",
+    tint: "#f8dcdf",
     pattern: /comedy|vadivelu|nagaichuvai/,
     description: "Tamil comedy radio — classic film comedy tracks and laughs all day.",
   },
@@ -102,6 +121,44 @@ export function getGenre(slug: string): Genre | undefined {
 
 export function stationMatchesGenre(station: Station, genre: Genre): boolean {
   return genre.pattern.test(stationHaystack(station));
+}
+
+/** Most telling genre first: "FM" fits half the catalogue, so it goes last. */
+const PRIMARY_GENRE_ORDER = [
+  "devotional",
+  "carnatic",
+  "comedy",
+  "retro",
+  "news",
+  "film",
+  "fm",
+];
+
+/** The one genre that describes a station best, if it matches any. */
+export function getPrimaryGenre(station: Station): Genre | undefined {
+  const matching = GENRES.filter((genre) => stationMatchesGenre(station, genre));
+  return PRIMARY_GENRE_ORDER.map((slug) =>
+    matching.find((genre) => genre.slug === slug),
+  ).find((genre) => genre !== undefined);
+}
+
+// The last three are Christian stations whose listing doesn't say so; their
+// streams do.
+const NON_HINDU_PATTERN =
+  /christ|catholic|church|gospel|jesus|yesu|jehovah|bible|islam|muslim|quran|buddh|sikh|gurbani|\bjain|god'?s blessing|healer radio|sweety fm/;
+
+/** A religious station of a religion other than Hinduism. */
+export function isNonHinduReligious(station: Station): boolean {
+  return NON_HINDU_PATTERN.test(stationHaystack(station));
+}
+
+/**
+ * Whether the app may choose this station by itself (Surprise me, shuffle,
+ * the top of the home page). It must certainly be Tamil, and stations of
+ * religions other than Hinduism only play when the listener picks them.
+ */
+export function canSuggest(station: Station): boolean {
+  return isDefinitelyTamil(station) && !isNonHinduReligious(station);
 }
 
 export interface Location {

@@ -1,0 +1,147 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RightNow } from "@/src/components/RightNow";
+import { StationDirectory } from "@/src/components/StationDirectory";
+import { FAILED_FOR_MS, markStationFailed } from "@/src/lib/failed-stations";
+import { makeStation } from "@/src/test/stations";
+import type { Station } from "@/src/lib/station";
+
+const player = vi.hoisted(() => ({
+  current: {} as Record<string, unknown>,
+}));
+vi.mock("@/src/context/PlayerContext", () => ({
+  usePlayer: () => player.current,
+}));
+
+const playStation = vi.fn();
+const togglePlay = vi.fn();
+const toggleFavorite = vi.fn();
+
+function setPlayer(currentStation: Station | null, isPlaying = false, isCued = false) {
+  player.current = {
+    playStation,
+    togglePlay,
+    toggleFavorite,
+    currentStation,
+    isPlaying,
+    isCued,
+    isFavorite: () => false,
+  };
+}
+
+const vijay = makeStation({ name: "Vijay FM" });
+const bakthi = makeStation({ name: "Tamil Bakthi" });
+const retro = makeStation({ name: "80s Tamil Hits" });
+const stations = [vijay, bakthi, retro];
+
+beforeEach(() => {
+  window.localStorage.clear();
+  vi.clearAllMocks();
+  setPlayer(null);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("StationDirectory", () => {
+  it("plays a station, with next/previous following the list on screen", () => {
+    render(<StationDirectory stations={stations} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play Tamil Bakthi" }));
+    expect(playStation).toHaveBeenCalledWith(bakthi, [retro, bakthi, vijay]);
+  });
+
+  it("pauses the station that is playing", () => {
+    setPlayer(bakthi, true);
+    render(<StationDirectory stations={stations} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pause Tamil Bakthi" }));
+    expect(togglePlay).toHaveBeenCalledOnce();
+    expect(playStation).not.toHaveBeenCalled();
+  });
+
+  it("starts a station that is only cued in the player bar", () => {
+    setPlayer(bakthi, false, true);
+    render(<StationDirectory stations={stations} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play Tamil Bakthi" }));
+    expect(playStation).toHaveBeenCalledOnce();
+  });
+
+  it("links to station pages and saves favorites", () => {
+    render(<StationDirectory stations={stations} />);
+    const link = screen.getByRole("link", { name: "Vijay FM station page" });
+    expect(link.getAttribute("href")).toContain(vijay.stationuuid);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Vijay FM to favorites" }),
+    );
+    expect(toggleFavorite).toHaveBeenCalledWith(vijay);
+  });
+
+  it("says so when nothing matches", () => {
+    render(<StationDirectory stations={[]} />);
+    expect(screen.getByText(/No stations match/)).toBeTruthy();
+  });
+});
+
+describe("RightNow", () => {
+  const firstPick = () =>
+    screen.getAllByRole("listitem")[0].textContent;
+
+  it("follows the listener's clock until they choose a time", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
+    render(<RightNow stations={stations} />);
+    expect(screen.getByText(/Bakthi and Carnatic/)).toBeTruthy();
+    expect(firstPick()).toContain("Tamil Bakthi");
+
+    fireEvent.click(screen.getByRole("button", { name: "Night" }));
+    expect(screen.getByText(/Old melodies/)).toBeTruthy();
+    expect(firstPick()).toContain("80s Tamil Hits");
+  });
+
+  it("plays a pick with the picks as its queue", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
+    render(<RightNow stations={stations} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play Vijay FM" }));
+    expect(playStation).toHaveBeenCalledWith(
+      vijay,
+      [bakthi, vijay, retro],
+      "right_now",
+    );
+  });
+
+  it("moves the sun with the clock", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 5, 16, 0));
+    const { container } = render(<RightNow stations={stations} />);
+    const sun = () => {
+      const place = container
+        .querySelector("[data-sky-light]")!
+        .getAttribute("transform")!;
+      return place.match(/[\d.]+/g)!.map(Number);
+    };
+    for (let hour = 17; hour < 20; hour += 1) {
+      const [x, y] = sun();
+      act(() => vi.advanceTimersByTime(60 * 60_000));
+      expect(sun()[0]).toBeGreaterThan(x);
+      expect(sun()[1]).toBeGreaterThan(y);
+    }
+  });
+
+  it("stops suggesting a station that fails, for half an hour", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
+    render(<RightNow stations={stations} />);
+    act(() => markStationFailed(bakthi.stationuuid));
+    expect(screen.queryByText("Tamil Bakthi")).toBeNull();
+    act(() => vi.advanceTimersByTime(FAILED_FOR_MS + 60_000));
+    expect(screen.getByText("Tamil Bakthi")).toBeTruthy();
+  });
+
+  it("is built on the server without guessing the time", () => {
+    const html = renderToString(<RightNow stations={stations} />);
+    expect(html).toContain("Vijay FM");
+    expect(html).not.toContain('aria-pressed="true"');
+  });
+});

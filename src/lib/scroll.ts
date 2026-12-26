@@ -1,4 +1,4 @@
-const HOME_SCROLL_KEY = "isai-flow:home-scroll-v2";
+const HOME_SCROLL_KEY = "isai-flow:home-scroll-v3";
 
 // Scroll is restored only when the listener comes *back* (Back/Forward or
 // a reload), not when they click a link to the home page. This module is
@@ -40,7 +40,6 @@ export function shouldRestoreScroll(): boolean {
 
 export interface HomeScrollState {
   scrollY: number;
-  visibleCount: number;
   query: string;
   filter: string | null;
 }
@@ -58,15 +57,9 @@ export function readHomeScrollState(): HomeScrollState | null {
     const raw = sessionStorage.getItem(HOME_SCROLL_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<HomeScrollState>;
-    if (
-      typeof parsed.scrollY !== "number" ||
-      typeof parsed.visibleCount !== "number"
-    ) {
-      return null;
-    }
+    if (typeof parsed.scrollY !== "number") return null;
     return {
       scrollY: parsed.scrollY,
-      visibleCount: parsed.visibleCount,
       query: typeof parsed.query === "string" ? parsed.query : "",
       filter: typeof parsed.filter === "string" ? parsed.filter : null,
     };

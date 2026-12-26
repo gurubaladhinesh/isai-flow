@@ -13,18 +13,11 @@ export default function Loading() {
 
       <section className="flex-1 pb-6">
         <div className="mb-3 h-5 w-32 animate-pulse rounded-full bg-ink/10" />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-x-4">
           {items.map((_, index) => (
-            <div
-              key={index}
-              className="flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5"
-            >
-              <div className="mb-2.5 aspect-square w-full animate-pulse rounded-xl bg-[var(--art-bg)]" />
-              <div className="h-3 w-24 animate-pulse rounded-full bg-ink/10" />
-              <div className="mt-2 flex items-center justify-between">
-                <div className="h-2 w-16 animate-pulse rounded-full bg-ink/5" />
-                <div className="h-4 w-8 animate-pulse rounded-md bg-ink/5" />
-              </div>
+            <div key={index} className="flex min-h-11 items-center gap-2 px-1.5">
+              <div className="h-2.5 w-2.5 animate-pulse rounded-full bg-ink/10" />
+              <div className="h-3 w-40 animate-pulse rounded-full bg-ink/10" />
             </div>
           ))}
         </div>

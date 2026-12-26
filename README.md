@@ -23,7 +23,8 @@ Isai Flow is a single-page **Tamil internet radio** web app built with **Next.js
 
 ## Features
 
-- The whole Tamil catalogue (~220 stations, found by language, tag and name) loads with the page: instant search, filters by genre and country, and a **Surprise me** button.
+- A home page that follows the listener's clock: bakthi at dawn, FM and news in the morning, film songs in the afternoon, hits in the evening and old melodies at night (`src/lib/day-parts.ts`), above an A–Z directory of every station.
+- The whole Tamil catalogue (~220 stations, found by language, tag and name) loads with the page: instant search, filters by genre and country, and a **Surprise me** button. The app never picks religious stations other than Hindu ones by itself (`canSuggest` in `src/lib/categories.ts`); they play when chosen from the list.
 - Genre pages (film songs, FM, retro, devotional, Carnatic, news, comedy) and location pages, matched on station names as well as tags.
 - Persistent player with:
   - Play / pause, next / previous station, volume, and a heart to favorite the station that is playing
@@ -31,7 +32,7 @@ Isai Flow is a single-page **Tamil internet radio** web app built with **Next.js
   - Shuffle: **Surprise me** turns it on, and until you pick a station yourself, ⏭ (in the app, the phone notification, a car's controls or headphones) plays another surprise station; ⏮ goes back
   - Reconnects by itself when the internet drops: it checks for a connection every half second and resumes as soon as it is back. A short tone plays if the radio goes quiet. During an outage an inaudible loop keeps the page running, so a phone can reconnect in the background
   - Cast / AirPlay button to play on a TV or speaker, where the browser supports it
-  - Automatic fallback to a station's other stream URL, https upgrade for http streams, and a 20 s connect timeout
+  - Automatic fallback to a station's other stream URL, https upgrade for http streams, and a 5 s limit to start playing (a surprise tries up to 10 stations, waiting 0.2 s less for each)
   - For stations that only stream over http, a link to open the stream in its own tab
   - Plays are reported to Radio Browser so its popularity ranking stays accurate
 - Favorites and recently played, saved on the device.

@@ -9,14 +9,19 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { Gauge, Search, Shuffle, X } from "lucide-react";
-import { isDefinitelyTamil, type Station } from "@/src/lib/station";
-import { StationGrid } from "@/src/components/StationGrid";
+import { ChevronDown, Gauge, Search, Shuffle, X } from "lucide-react";
+import {
+  getCountryLabel,
+  type Station,
+} from "@/src/lib/station";
+import { StationDirectory } from "@/src/components/StationDirectory";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { stationMatchesQuery } from "@/src/lib/station-search";
 import {
+  canSuggest,
   GENRES,
   getCountries,
+  getPrimaryGenre,
   stationMatchesGenre,
 } from "@/src/lib/categories";
 import {
@@ -37,12 +42,12 @@ import {
 interface StationsPageClientProps {
   /** The whole catalogue, most played first. */
   stations: Station[];
-  pageSize?: number;
 }
 
-const POPULAR_COUNT = 8;
-const REVEAL_ROOT_MARGIN = "0px 0px 150% 0px";
 const MAX_COUNTRY_CHIPS = 6;
+/** Chips stretch on phones, so that each line of them is filled. */
+const CHIP =
+  "min-h-8 grow rounded-full border px-[9px] py-1 text-xs font-medium transition sm:min-h-0 sm:shrink-0 sm:grow-0 sm:px-3 sm:py-1.5";
 
 function readNoLowDataState() {
   return "" as const;
@@ -53,6 +58,9 @@ interface FilterOption {
   id: string;
   label: string;
   count: number;
+  /** Genre chips wear the colour of their stations' dots. */
+  color?: string;
+  tint?: string;
   matches: (station: Station) => boolean;
 }
 
@@ -76,17 +84,15 @@ function SectionHeading({
   );
 }
 
-export function StationsPageClient({
-  stations,
-  pageSize = 48,
-}: StationsPageClientProps) {
+export function StationsPageClient({ stations }: StationsPageClientProps) {
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [filterId, setFilterId] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState(pageSize);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  /** Phones only: whether the chips behind "More" are shown. */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const catalogRef = useRef<HTMLDivElement | null>(null);
-  const stateRef = useRef({ visibleCount, query, filterId });
+  const stateRef = useRef({ query, filterId });
   const { playRandom, setSurprisePool } = usePlayer();
   // Low data: only stations at 64 kbps or less. Combines with the genre
   // chips and search; remembered, and on by default with Data Saver.
@@ -100,8 +106,8 @@ export function StationsPageClient({
   const trimmedQuery = query.trim();
 
   useEffect(() => {
-    stateRef.current = { visibleCount, query, filterId };
-  }, [visibleCount, query, filterId]);
+    stateRef.current = { query, filterId };
+  }, [query, filterId]);
 
   // Keep the search in the address (?q=) so it can be shared and survives
   // Back. replaceState avoids a history entry per keystroke.
@@ -130,8 +136,7 @@ export function StationsPageClient({
     if (urlQuery === urlQueryRef.current) return;
     urlQueryRef.current = urlQuery;
     setQuery(urlQuery);
-    setVisibleCount(pageSize);
-  }, [searchParams, pageSize]);
+  }, [searchParams]);
 
   // "/" focuses search, as on most media sites.
   useEffect(() => {
@@ -159,6 +164,8 @@ export function StationsPageClient({
     const genreOptions = GENRES.map((genre) => ({
       id: `genre:${genre.slug}`,
       label: genre.chip,
+      color: genre.color,
+      tint: genre.tint,
       count: stations.filter((station) => stationMatchesGenre(station, genre))
         .length,
       matches: (station: Station) => stationMatchesGenre(station, genre),
@@ -168,11 +175,19 @@ export function StationsPageClient({
       .slice(0, MAX_COUNTRY_CHIPS)
       .map((country) => ({
         id: `country:${country.name}`,
-        label: country.name,
+        label: getCountryLabel(country.name),
         count: country.count,
         matches: (station: Station) => station.country === country.name,
       }));
-    return [...genreOptions, ...countryOptions].filter(
+    // Stations no genre fits, so the chips cover the whole catalogue.
+    const isUnsorted = (station: Station) => !getPrimaryGenre(station);
+    const otherOption = {
+      id: "genre:other",
+      label: "More Tamil radio",
+      count: stations.filter(isUnsorted).length,
+      matches: isUnsorted,
+    };
+    return [...genreOptions, otherOption, ...countryOptions].filter(
       (option) => option.count > 0,
     );
   }, [stations]);
@@ -195,19 +210,6 @@ export function StationsPageClient({
     return list;
   }, [stations, activeFilter, trimmedQuery, lowData]);
 
-  const popularStations = useMemo(
-    () => stations.slice(0, POPULAR_COUNT),
-    [stations],
-  );
-
-  const catalogStations = useMemo(
-    () => (isBrowsing ? stations.slice(POPULAR_COUNT) : filteredStations),
-    [isBrowsing, stations, filteredStations],
-  );
-
-  const visibleStations = catalogStations.slice(0, visibleCount);
-  const hasMore = visibleCount < catalogStations.length;
-
   // Restore where the listener was when they come back to the page.
   useEffect(() => {
     const hash = window.location.hash.replace(/^#/, "");
@@ -220,10 +222,17 @@ export function StationsPageClient({
     }
 
     const saved = readHomeScrollState();
-    if (!saved || searchParams.get("q") || !shouldRestoreScroll()) return;
+    const cameBack = shouldRestoreScroll();
+    if (searchParams.get("q")) {
+      // A shared search link: show the results, not the top of the page.
+      requestAnimationFrame(() => {
+        catalogRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+      });
+      return;
+    }
+    if (!saved || !cameBack) return;
 
     requestAnimationFrame(() => {
-      setVisibleCount(Math.max(pageSize, saved.visibleCount));
       setQuery(saved.query);
       setFilterId(saved.filter);
       requestAnimationFrame(() => smoothScrollTo(saved.scrollY, "instant"));
@@ -236,7 +245,6 @@ export function StationsPageClient({
     const current = stateRef.current;
     saveHomeScrollState({
       scrollY: window.scrollY,
-      visibleCount: current.visibleCount,
       query: current.query,
       filter: current.filterId,
     });
@@ -281,24 +289,6 @@ export function StationsPageClient({
     };
   }, [persistScrollState]);
 
-  // Reveal more tiles as the listener nears the end. All data is already
-  // here, so this only limits how many tiles render at once.
-  useEffect(() => {
-    if (!hasMore) return;
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((count) => count + pageSize);
-        }
-      },
-      { rootMargin: REVEAL_ROOT_MARGIN },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [hasMore, pageSize, visibleCount]);
-
   const scrollToCatalog = () => {
     const catalog = catalogRef.current;
     if (catalog && catalog.getBoundingClientRect().top < 0) {
@@ -308,23 +298,32 @@ export function StationsPageClient({
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
-    setVisibleCount(pageSize);
+  };
+
+  const closeMore = () => {
+    if (!moreOpen) return;
+    setMoreOpen(false);
+    // A chip pressed in the list is hidden now, so keep the keyboard's place.
+    if (document.activeElement?.closest("#more-filters")) {
+      moreButtonRef.current?.focus({ preventScroll: true });
+    }
   };
 
   const handleFilter = (id: string | null) => {
     setFilterId((current) => (current === id ? null : id));
-    setVisibleCount(pageSize);
+    closeMore();
     scrollToCatalog();
   };
 
   const handleLowData = () => {
     saveLowDataChoice(!lowData);
-    setVisibleCount(pageSize);
+    closeMore();
     scrollToCatalog();
   };
 
-  // Surprises are always Tamil: from what's on screen, else the catalogue.
-  const surprisePool = filteredStations.some(isDefinitelyTamil)
+  // From what's on screen, else the catalogue; the player drops stations
+  // that `canSuggest` rules out.
+  const surprisePool = filteredStations.some(canSuggest)
     ? filteredStations
     : stations;
   const handleSurprise = () => playRandom(surprisePool);
@@ -344,18 +343,79 @@ export function StationsPageClient({
     : activeFilter?.label ?? (lowData ? "Low data stations" : "Stations");
 
   const chipClass = (active: boolean) =>
-    `shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+    `${CHIP} ${
       active
         ? "border-[var(--accent)]/60 bg-[var(--accent)]/20 text-[var(--accent-bright)]"
         : "border-[var(--border)] bg-ink/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
     }`;
+  const lowDataClass = (active: boolean) =>
+    `${CHIP} ${
+      active
+        ? "border-[var(--warm)]/60 bg-[var(--warm-soft)] text-[var(--warm)]"
+        : "border-[var(--border)] bg-ink/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
+    }`;
+
+  // Phones show every genre on two lines and keep the rest behind "More",
+  // which takes the name of whatever is chosen there.
+  const genreFilters = filterOptions.filter((option) => option.color);
+  const moreFilters = filterOptions.filter((option) => !option.color);
+  const hiddenFilter = moreFilters.find((option) => option === activeFilter);
+  const hiddenLabel = [hiddenFilter?.label, lowData ? "Low data" : null]
+    .filter(Boolean)
+    .join(" · ");
+
+  const renderFilter = (option: FilterOption) => {
+    const active = option.id === activeFilter?.id;
+    return (
+      <button
+        key={option.id}
+        type="button"
+        onClick={() => handleFilter(option.id)}
+        className={chipClass(active)}
+        style={
+          option.color
+            ? active
+              ? {
+                  background: option.color,
+                  borderColor: option.color,
+                  color: "#fff",
+                }
+              : { background: option.tint, color: option.color }
+            : undefined
+        }
+        aria-pressed={active}
+      >
+        {option.label}
+        <span
+          className={`ml-1 opacity-80 ${option.color ? "hidden sm:inline" : ""}`}
+        >
+          {option.count}
+        </span>
+      </button>
+    );
+  };
+
+  const lowDataButton =
+    lowDataCount > 0 ? (
+      <button
+        type="button"
+        onClick={handleLowData}
+        className={`${lowDataClass(lowData)} inline-flex items-center justify-center gap-1`}
+        aria-pressed={lowData}
+        title={`Only stations at ${LOW_DATA_MAX_KBPS} kbps or less (~29 MB/hr at most), to save mobile data`}
+      >
+        <Gauge className="h-3.5 w-3.5" />
+        Low data
+        <span className="ml-0.5 opacity-60">{lowDataCount}</span>
+      </button>
+    ) : null;
 
   return (
     <div
       ref={catalogRef}
       className="flex h-full min-w-0 flex-1 flex-col gap-6 sm:gap-8"
     >
-      <div className="min-w-0 space-y-3">
+      <div className="min-w-0 space-y-2 sm:space-y-3">
         <div className="flex gap-2">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
@@ -374,7 +434,7 @@ export function StationsPageClient({
                 }
               }}
               placeholder="Search stations, cities, or tags…"
-              className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-ink/[0.04] py-3 pl-10 pr-11 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--accent)]/60 focus:bg-ink/[0.06]"
+              className="min-h-11 w-full rounded-2xl border border-[var(--border)] bg-ink/[0.04] py-2.5 pl-10 pr-11 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--accent)]/60 focus:bg-ink/[0.06] sm:min-h-12 sm:py-3"
               aria-label="Search stations"
             />
             {query ? (
@@ -399,7 +459,7 @@ export function StationsPageClient({
             type="button"
             onClick={handleSurprise}
             disabled={stations.length === 0}
-            className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-2xl border border-[var(--warm)]/40 bg-[var(--warm-soft)] px-3.5 text-sm font-medium text-[var(--warm)] transition hover:bg-[var(--warm)]/25 disabled:opacity-40 sm:px-4"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border border-[var(--warm)]/40 bg-[var(--warm-soft)] px-3.5 text-sm font-medium text-[var(--warm)] transition hover:bg-[var(--warm)]/25 disabled:opacity-40 sm:min-h-12 sm:px-4"
             aria-label="Surprise me: play a random Tamil station"
             title="Play a random Tamil station (S)"
           >
@@ -412,32 +472,16 @@ export function StationsPageClient({
           <div
             role="group"
             aria-label="Filter stations"
-            // Phones swipe the row sideways; on wider screens a mouse can't
-            // scroll a hidden-scrollbar row, so the chips wrap instead.
-            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible"
+            className="flex flex-wrap gap-1.5 sm:-mx-1 sm:gap-2 sm:px-1 sm:pb-1"
           >
-            {lowDataCount > 0 ? (
-              <>
-                <button
-                  type="button"
-                  onClick={handleLowData}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                    lowData
-                      ? "border-[var(--warm)]/60 bg-[var(--warm-soft)] text-[var(--warm)]"
-                      : "border-[var(--border)] bg-ink/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
-                  }`}
-                  aria-pressed={lowData}
-                  title={`Only stations at ${LOW_DATA_MAX_KBPS} kbps or less (~29 MB/hr at most), to save mobile data`}
-                >
-                  <Gauge className="h-3.5 w-3.5" />
-                  Low data
-                  <span className="ml-0.5 opacity-60">{lowDataCount}</span>
-                </button>
+            {lowDataButton ? (
+              <div className="hidden gap-2 sm:flex">
+                {lowDataButton}
                 <span
                   className="my-1 w-px shrink-0 bg-[var(--border)]"
                   aria-hidden
                 />
-              </>
+              </div>
             ) : null}
             <button
               type="button"
@@ -447,18 +491,40 @@ export function StationsPageClient({
             >
               All
             </button>
-            {filterOptions.map((option) => (
+            {genreFilters.map((option) => renderFilter(option))}
+            {moreFilters.length > 0 || lowDataButton ? (
               <button
-                key={option.id}
+                ref={moreButtonRef}
                 type="button"
-                onClick={() => handleFilter(option.id)}
-                className={chipClass(option.id === activeFilter?.id)}
-                aria-pressed={option.id === activeFilter?.id}
+                onClick={() => setMoreOpen((open) => !open)}
+                className={`${
+                  lowData && !hiddenFilter
+                    ? lowDataClass(true)
+                    : chipClass(Boolean(hiddenFilter))
+                } inline-flex min-w-0 items-center justify-center gap-1 sm:hidden`}
+                aria-expanded={moreOpen}
+                aria-controls="more-filters"
+                aria-label={
+                  hiddenLabel ? `More filters: ${hiddenLabel}` : "More filters"
+                }
               >
-                {option.label}
-                <span className="ml-1 opacity-60">{option.count}</span>
+                <span className="truncate">{hiddenLabel || "More"}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${moreOpen ? "rotate-180" : ""}`}
+                  aria-hidden
+                />
               </button>
-            ))}
+            ) : null}
+            {/* On wider screens these chips simply follow the genres. */}
+            <div
+              id="more-filters"
+              className={`${moreOpen ? "flex" : "hidden"} w-full flex-wrap gap-1.5 border-t border-[var(--border)] pt-2 sm:contents [&_button]:grow-0`}
+            >
+              {lowDataButton ? (
+                <div className="flex sm:hidden">{lowDataButton}</div>
+              ) : null}
+              {moreFilters.map((option) => renderFilter(option))}
+            </div>
           </div>
         ) : null}
 
@@ -476,21 +542,6 @@ export function StationsPageClient({
         ) : null}
       </div>
 
-      {isBrowsing && popularStations.length > 0 ? (
-        <section className="space-y-3">
-          <SectionHeading
-            id="popular"
-            title="Popular now"
-            description="Most played Tamil streams this week."
-          />
-          <StationGrid
-            stations={popularStations}
-            priorityCount={8}
-            queue={stations}
-          />
-        </section>
-      ) : null}
-
       <section className="space-y-3">
         <SectionHeading
           id="all-stations"
@@ -501,24 +552,15 @@ export function StationsPageClient({
               : resultsDescription
           }
         />
-        <StationGrid
-          stations={visibleStations}
-          queue={isBrowsing ? stations : filteredStations}
-          priorityCount={isBrowsing ? 0 : 8}
+        <StationDirectory
+          stations={filteredStations}
           emptyMessage={
             stations.length === 0
               ? "Stations couldn’t be loaded right now. Please refresh in a moment."
-              : "No stations match your search. Try another name, city or tag."
+              : undefined
           }
         />
-        {hasMore ? <div ref={sentinelRef} className="h-px" aria-hidden /> : null}
       </section>
-
-      {!hasMore && catalogStations.length > pageSize ? (
-        <div className="flex items-center justify-center pb-2 text-[11px] text-[var(--muted)]">
-          You’ve reached the end of the list.
-        </div>
-      ) : null}
     </div>
   );
 }

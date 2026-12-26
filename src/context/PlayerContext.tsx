@@ -13,13 +13,17 @@ import {
 import type Hls from "hls.js";
 import type { HlsConfig } from "hls.js";
 import {
+  forgetFailedStations,
+  markStationFailed,
+} from "@/src/lib/failed-stations";
+import {
   getStationDisplayName,
   getStationPlace,
-  isDefinitelyTamil,
   isStationLike,
   toStation,
   type Station,
 } from "@/src/lib/station";
+import { canSuggest, isNonHinduReligious } from "@/src/lib/categories";
 import {
   classifyStreamFailure,
   eventDetail,
@@ -119,15 +123,19 @@ const VOLUME_KEY = "isai-flow-volume";
 const RECENT_LIMIT = 10;
 const FAVORITES_LIMIT = 100;
 const DEFAULT_VOLUME = 0.8;
-/** A stream that has not started by then is treated as failed. */
-const CONNECT_TIMEOUT_MS = 20_000;
-// "Surprise me" gives up sooner: the listener didn't choose that station.
-const RANDOM_CONNECT_TIMEOUT_MS = 8_000;
-// A stream that refuses a connection often accepts the next one, so each
-// link is tried a second time after this pause (unless one timed out).
+/** A chosen station that has not started by then is treated as failed. */
+const CONNECT_TIMEOUT_MS = 5_000;
+// "Surprise me" waits as long for its first pick, then this much less for
+// each further one, so the search speeds up as it goes on.
+const RANDOM_TIMEOUT_STEP_MS = 200;
+// A stream that refuses a connection often accepts the next one, so a
+// chosen station's links are tried once more after this pause, within the
+// same time limit. A station that stays silent is not tried again.
 const RETRY_DELAY_MS = 1_500;
 // How many random stations "Surprise me" tries before showing an error.
-const RANDOM_TRIES = 3;
+const RANDOM_TRIES = 10;
+// This many failing in a row points to the listener's connection.
+const CONNECTION_SUSPECT_FAILURES = 3;
 // How many stations shuffle remembers for the previous button.
 const SHUFFLE_HISTORY_LIMIT = 50;
 // When the connection drops while a station is playing (a tunnel, a weak
@@ -287,6 +295,13 @@ interface PlayerProviderProps {
   children: React.ReactNode;
 }
 
+function addToRecent(station: Station) {
+  const others = readRecentStations().filter(
+    (item) => item.stationuuid !== station.stationuuid,
+  );
+  writeStations(RECENT_KEY, [station, ...others].slice(0, RECENT_LIMIT));
+}
+
 export function PlayerProvider({ children }: PlayerProviderProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -294,7 +309,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const sessionRef = useRef(0);
   const failedSessionRef = useRef(-1);
   const timedOutRef = useRef(false);
-  // Set while a random pick is playing: failures move on to another one.
+  /** When the station being started runs out of time, over all its links. */
+  const deadlineRef = useRef(0);
+  // Set while a random pick is starting: failures move on to another one.
   const randomRef = useRef<{ pool: Station[]; tried: Set<string> } | null>(
     null,
   );
@@ -484,9 +501,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   // `loadStream` and `handleStreamFailure` call each other; the ref breaks
   // the cycle.
-  const loadStreamRef = useRef<(station: Station, attempt: number) => void>(
-    () => {},
-  );
+  const loadStreamRef = useRef<
+    (station: Station, attempt: number, deadline?: number) => void
+  >(() => {});
 
   const clearStallTimer = useCallback(() => {
     if (stallTimerRef.current !== null) {
@@ -681,24 +698,29 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         station,
         window.location.protocol === "https:",
       ).length;
-      if (next === linkCount && !timedOutRef.current) {
-        // Every link failed fast: wait a moment, then try them once more.
+      if (
+        next === linkCount &&
+        !randomRef.current &&
+        !timedOutRef.current &&
+        Date.now() + RETRY_DELAY_MS < deadlineRef.current
+      ) {
+        // Every link was refused at once: use the time left to try again.
         clearConnectTimer();
         connectTimerRef.current = window.setTimeout(() => {
           connectTimerRef.current = null;
           if (session === sessionRef.current) {
-            loadStreamRef.current(station, next);
+            loadStreamRef.current(station, next, deadlineRef.current);
           }
         }, RETRY_DELAY_MS);
         return;
       }
-      loadStreamRef.current(station, next);
+      loadStreamRef.current(station, next, deadlineRef.current);
     },
     [clearConnectTimer, scheduleReconnect],
   );
 
   const loadStream = useCallback(
-    async (station: Station, attempt: number) => {
+    async (station: Station, attempt: number, deadline?: number) => {
       const audio = audioRef.current;
       if (!audio) return;
 
@@ -708,14 +730,20 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       clearConnectTimer();
       clearStallTimer();
 
-      if (attempt === 0) timedOutRef.current = false;
+      // Without a deadline this is a fresh start, not the next link.
+      if (deadline === undefined) timedOutRef.current = false;
+      // `tried` already holds this pick, so the first one gets the full time.
+      const earlierPicks = Math.max(0, (randomRef.current?.tried.size ?? 0) - 1);
+      deadlineRef.current =
+        deadline ??
+        Date.now() + CONNECT_TIMEOUT_MS - earlierPicks * RANDOM_TIMEOUT_STEP_MS;
       const candidates = getStreamCandidates(
         station,
         window.location.protocol === "https:",
       );
-      const maxAttempts = candidates.length * (timedOutRef.current ? 1 : 2);
+      const maxAttempts = candidates.length * (randomRef.current ? 1 : 2);
       const src =
-        attempt < maxAttempts
+        attempt < maxAttempts && !timedOutRef.current
           ? candidates[attempt % candidates.length]
           : undefined;
       if (!src) {
@@ -723,8 +751,22 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           classifyStreamFailure(lastFailureRef.current, isInsecureOnly(station)),
           lastFailureRef.current,
         );
+        // Offline, the station isn't to blame; and a random pick that ran out
+        // of time may only be slower than its short limit.
+        if (
+          navigator.onLine !== false &&
+          !(randomRef.current && timedOutRef.current)
+        ) {
+          markStationFailed(station.stationuuid);
+        }
         // Every stream URL failed. A random pick quietly moves on instead.
-        if (randomRef.current && startRandomRef.current()) return;
+        if (randomRef.current) {
+          if (startRandomRef.current()) return;
+          // Several in a row: more likely the connection than the stations.
+          if (randomRef.current.tried.size >= CONNECTION_SUSPECT_FAILURES) {
+            forgetFailedStations(randomRef.current.tried);
+          }
+        }
         attemptRef.current = 0;
         ignorePauseRef.current = false;
         audio.pause();
@@ -739,7 +781,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           setErrorStreamUrl(station.url_resolved || station.url);
         } else {
           setErrorMessage(
-            "This station isn’t responding right now. Try another station.",
+            randomRef.current
+              ? "None of the stations tried are responding. Please try again."
+              : `${getStationDisplayName(station.name)} isn’t responding. Please try again.`,
           );
           setErrorStreamUrl(null);
         }
@@ -751,17 +795,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       // Some servers accept the connection but never send audio.
       connectTimerRef.current = window.setTimeout(
         () => handleStreamFailure(session, "timeout"),
-        // An http-only station on a secure page rarely has an https twin, so
-        // its https try gets the short timeout instead of a 20-second wait.
         reconnectRef.current
           ? reconnectRef.current.tries > 0 &&
             reconnectRef.current.tries % 3 === 0
             ? RECONNECT_SLOW_CONNECT_TIMEOUT_MS
             : RECONNECT_CONNECT_TIMEOUT_MS
-          : randomRef.current ||
-              (isInsecureOnly(station) && window.location.protocol === "https:")
-            ? RANDOM_CONNECT_TIMEOUT_MS
-            : CONNECT_TIMEOUT_MS,
+          : Math.max(0, deadlineRef.current - Date.now()),
       );
 
       try {
@@ -852,8 +891,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   );
 
   useEffect(() => {
-    loadStreamRef.current = (station, attempt) => {
-      void loadStream(station, attempt);
+    loadStreamRef.current = (station, attempt, deadline) => {
+      void loadStream(station, attempt, deadline);
     };
   }, [loadStream]);
 
@@ -1027,10 +1066,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setErrorMessage(null);
       setErrorStreamUrl(null);
 
-      const recent = readRecentStations().filter(
-        (item) => item.stationuuid !== station.stationuuid,
-      );
-      writeStations(RECENT_KEY, [station, ...recent].slice(0, RECENT_LIMIT));
+      // A surprise is added once it plays: ten that fail in a row would
+      // otherwise push out the whole history.
+      if (!randomRef.current) addToRecent(station);
 
       // Called synchronously so play() runs inside the user's tap.
       void loadStream(station, 0);
@@ -1114,7 +1152,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const playRandom = useCallback(
     (stations: Station[]) => {
-      const pool = stations.filter(isDefinitelyTamil);
+      const pool = stations.filter(canSuggest);
       if (pool.length === 0) return;
       // Surprise me turns on shuffle, so the next button (including the one
       // in the phone's notification) gives another surprise.
@@ -1148,11 +1186,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const surprise = useCallback(() => {
     const pagePool = surprisePoolRef.current;
-    if (pagePool?.some(isDefinitelyTamil)) {
+    if (pagePool?.some(canSuggest)) {
       playRandom(pagePool);
       return;
     }
-    if (queueRef.current.filter(isDefinitelyTamil).length >= 2) {
+    if (queueRef.current.filter(canSuggest).length >= 2) {
       playRandom(queueRef.current);
       return;
     }
@@ -1164,7 +1202,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         // The listener may have started a station meanwhile.
         if (currentStationRef.current !== current) return;
         const stations = list.filter(isStationLike).map(toStation);
-        if (stations.some(isDefinitelyTamil)) playRandom(stations);
+        if (stations.some(canSuggest)) playRandom(stations);
         else notify({ message: SURPRISE_FAILED });
       })
       .catch(() => notify({ message: SURPRISE_FAILED }));
@@ -1178,7 +1216,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     autoShuffleRef.current = false;
     setShuffle(true);
     if (shufflePoolRef.current.length < 2) {
-      setShufflePool(queueRef.current);
+      setShufflePool(
+        queueRef.current.filter((item) => !isNonHinduReligious(item)),
+      );
     }
     if (shufflePoolRef.current.length >= 2) return;
     // Opened from a single station page: shuffle through the whole catalogue.
@@ -1189,7 +1229,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         const stations = list
           .filter(isStationLike)
           .map(toStation)
-          .filter(isDefinitelyTamil);
+          .filter(canSuggest);
         if (stations.length >= 2 && shufflePoolRef.current.length < 2) {
           setShufflePool(stations);
         }
@@ -1275,7 +1315,14 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           return;
         }
       }
-      const queue = queueRef.current;
+      // Passes over stations that only play when picked, unless the whole
+      // list is of that kind (a search for them, say).
+      const suggestable = queueRef.current.filter(
+        (item) =>
+          item.stationuuid === currentStationRef.current?.stationuuid ||
+          !isNonHinduReligious(item),
+      );
+      const queue = suggestable.length > 1 ? suggestable : queueRef.current;
       if (queue.length < 2) return;
       const index = queue.findIndex(
         (item) => item.stationuuid === currentStationRef.current?.stationuuid,
@@ -1506,6 +1553,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     clearReconnect();
     networkDownRef.current = false;
     connectionLostRef.current = false;
+    if (randomRef.current && station) addToRecent(station);
     randomRef.current = null;
     ignorePauseRef.current = false;
     setIsBuffering(false);
@@ -1521,6 +1569,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         wait_ms: Date.now() - pending.startedAt,
       });
     }
+
+    if (station) forgetFailedStations([station.stationuuid]);
 
     // Count the play with Radio Browser once per station per visit.
     if (station && !reportedRef.current.has(station.stationuuid)) {
