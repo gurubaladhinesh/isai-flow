@@ -3,9 +3,8 @@ import { getSkyProgress, type DayPart } from "@/src/lib/day-parts";
 const CENTER_X = 232;
 const HORIZON_Y = 172;
 const RADIUS_X = 160;
-const RADIUS_Y = 122;
-/** Phones get a lower arc, to leave room for the genres below. */
-const LOW_RADIUS_Y = 74;
+/** Low, to leave room for the stations below. */
+const RADIUS_Y = 74;
 /** Keeps the sun and moon, drawn 52 wide, clear of the hour labels. */
 const LIGHT_SCALE = 0.7;
 
@@ -13,16 +12,16 @@ const DAY_HOURS = [4, 6, 8, 10, 12, 14, 16, 18, 20];
 const NIGHT_HOURS = [20, 22, 0, 2, 4];
 
 /** A point `offset` outside the arc, `progress` (0-1) of the way along it. */
-function arcPoint(radiusY: number, progress: number, offset = 0) {
+function arcPoint(progress: number, offset = 0) {
   const cos = -Math.cos(Math.PI * progress);
   const sin = Math.sin(Math.PI * progress);
   // Outwards is at a right angle to the ellipse, not straight from its centre.
-  const length = Math.hypot(cos / RADIUS_X, sin / radiusY);
+  const length = Math.hypot(cos / RADIUS_X, sin / RADIUS_Y);
   // Rounded so the server and the browser draw exactly the same markup.
   const round = (value: number) => Math.round(value * 10) / 10;
   return {
     x: round(CENTER_X + RADIUS_X * cos + (offset * cos) / RADIUS_X / length),
-    y: round(HORIZON_Y - radiusY * sin - (offset * sin) / radiusY / length),
+    y: round(HORIZON_Y - RADIUS_Y * sin - (offset * sin) / RADIUS_Y / length),
   };
 }
 
@@ -66,6 +65,7 @@ function Moon({ center, edge, fill }: LightProps) {
 interface SkyProps {
   part: DayPart | null;
   minutes: number | null;
+  className?: string;
 }
 
 /**
@@ -73,40 +73,22 @@ interface SkyProps {
  * moon from 8 pm to 4 am. `minutes` is the time of day to show, counted
  * from midnight; null (time unknown, on the server) leaves the sky empty.
  */
-export function SkyArc(props: SkyProps) {
-  return (
-    <>
-      <Sky {...props} low className="sm:hidden" />
-      <Sky {...props} className="hidden sm:block" />
-    </>
-  );
-}
-
-function Sky({
-  part,
-  minutes,
-  low = false,
-  className,
-}: SkyProps & { low?: boolean; className: string }) {
-  const radiusY = low ? LOW_RADIUS_Y : RADIUS_Y;
-  // Both sizes are on the page, so their ids must differ.
-  const lightId = low ? "sky-light-low" : "sky-light";
-  const clipId = low ? "sky-above-horizon-low" : "sky-above-horizon";
+export function SkyArc({ part, minutes, className = "" }: SkyProps) {
   const isNight = part?.id === "night";
   const hours = isNight ? NIGHT_HOURS : DAY_HOURS;
   const position =
     part && minutes !== null
-      ? arcPoint(radiusY, getSkyProgress(minutes, isNight))
+      ? arcPoint(getSkyProgress(minutes, isNight))
       : null;
 
   return (
     <svg
       aria-hidden
-      viewBox={low ? "-14 48 492 134" : "-14 0 492 182"}
-      className={`mx-auto w-full max-w-80 shrink-0 sm:max-w-96 lg:mx-0 lg:w-96 ${className}`}
+      viewBox="-14 48 492 134"
+      className={`mx-auto w-full max-w-80 shrink-0 lg:mx-0 lg:w-80 ${className}`}
     >
       <path
-        d={`M${CENTER_X - RADIUS_X} ${HORIZON_Y}A${RADIUS_X} ${radiusY} 0 0 1 ${CENTER_X + RADIUS_X} ${HORIZON_Y}`}
+        d={`M${CENTER_X - RADIUS_X} ${HORIZON_Y}A${RADIUS_X} ${RADIUS_Y} 0 0 1 ${CENTER_X + RADIUS_X} ${HORIZON_Y}`}
         fill="none"
         stroke="currentColor"
         strokeWidth="2"
@@ -119,8 +101,8 @@ function Sky({
       />
       {hours.map((hour) => {
         const progress = getSkyProgress(hour * 60, isNight);
-        const mark = arcPoint(radiusY, progress);
-        const label = arcPoint(radiusY, progress, 36);
+        const mark = arcPoint(progress);
+        const label = arcPoint(progress, 36);
         const side = Math.abs(label.x - CENTER_X) < 5 ? 0 : label.x - CENTER_X;
         return (
           <g key={hour} fill="currentColor">
@@ -141,18 +123,18 @@ function Sky({
       {part && position ? (
         <>
           <defs>
-            <radialGradient id={lightId} cx="0.4" cy="0.35" r="0.7">
+            <radialGradient id="sky-light" cx="0.4" cy="0.35" r="0.7">
               <stop offset="0" stopColor={part.light.center} />
               <stop offset="1" stopColor={part.light.edge} />
             </radialGradient>
             {/* Below the horizon the sun is out of sight. */}
-            <clipPath id={clipId}>
+            <clipPath id="sky-above-horizon">
               <path d={`M0 -40H464V${HORIZON_Y - 1}H0Z`} />
             </clipPath>
           </defs>
-          <g clipPath={`url(#${clipId})`}>
+          <g clipPath="url(#sky-above-horizon)">
             <g data-sky-light transform={`translate(${position.x} ${position.y}) scale(${LIGHT_SCALE})`}>
-              {isNight ? <Moon {...part.light} fill={`url(#${lightId})`} /> : <Sun {...part.light} fill={`url(#${lightId})`} />}
+              {isNight ? <Moon {...part.light} fill="url(#sky-light)" /> : <Sun {...part.light} fill="url(#sky-light)" />}
             </g>
           </g>
         </>

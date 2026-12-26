@@ -122,51 +122,55 @@ export function RightNow({ stations }: { stations: Station[] }) {
 
   return (
     <header
-      className="rounded-3xl px-5 pb-1 pt-3 transition-colors duration-300 sm:px-8 sm:pb-5 sm:pt-7"
+      className="rounded-3xl px-5 pb-1 pt-3 transition-colors duration-300 sm:px-6 sm:pb-2 sm:pt-4"
       style={{ background, color: foreground }}
     >
-      <div className="flex flex-col gap-2 sm:gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
-        <div className="min-w-0 flex-1">
-          <h1 className="sr-only sm:not-sr-only sm:text-base sm:font-medium">
+      {/* Wide screens put the sky beside the title and times, to stay low. */}
+      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-10">
+        <div className="min-w-0 lg:self-end">
+          <h1 className="sr-only sm:not-sr-only sm:text-sm sm:font-medium">
             Live Tamil radio, tuned for listening
           </h1>
-          <p className="flex min-h-[2.1em] max-w-3xl items-end text-balance font-display text-2xl font-semibold leading-[1.05] tracking-tight sm:mt-2 sm:text-5xl xl:text-6xl">
+          <p className="flex min-h-[2.1em] max-w-3xl items-end text-balance font-display text-2xl font-semibold leading-[1.05] tracking-tight sm:mt-1 sm:min-h-0 sm:text-3xl">
             {part?.title ?? "Film hits, bakthi, Carnatic and FM"}
           </p>
         </div>
-        <SkyArc part={part} minutes={skyMinutes} />
-      </div>
-
-      <div className="mt-2 sm:mt-5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
-        <div
-          ref={timesRef}
-          role="group"
-          aria-label="Time of day"
-          className={`flex gap-1 py-1 sm:flex-wrap sm:gap-2 sm:py-0 ${SWIPE_ROW}`}
-        >
-          {DAY_PARTS.map((item) => {
-            const selected = item.id === partId;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setChosenPartId(item.id)}
-                aria-pressed={selected}
-                title={item.hours}
-                className="min-h-11 shrink-0 rounded-full border border-current px-[7px] text-xs font-medium sm:px-4 sm:text-sm focus-visible:outline-current"
-                style={
-                  selected
-                    ? { background: foreground, color: background, borderColor: foreground }
-                    : undefined
-                }
-              >
-                {item.label}
-              </button>
-            );
-          })}
+        <SkyArc
+          part={part}
+          minutes={skyMinutes}
+          className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center"
+        />
+        <div className="min-w-0 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+          <div
+            ref={timesRef}
+            role="group"
+            aria-label="Time of day"
+            className={`flex gap-1 py-1 sm:flex-wrap sm:gap-2 sm:py-0 ${SWIPE_ROW}`}
+          >
+            {DAY_PARTS.map((item) => {
+              const selected = item.id === partId;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setChosenPartId(item.id)}
+                  aria-pressed={selected}
+                  title={item.hours}
+                  className="min-h-11 shrink-0 rounded-full border border-current px-[7px] text-xs font-medium sm:px-3.5 sm:text-sm sm:pointer-fine:min-h-9 focus-visible:outline-current"
+                  style={
+                    selected
+                      ? { background: foreground, color: background, borderColor: foreground }
+                      : undefined
+                  }
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+          {/* Smaller screens have no room for the hours; the sky shows them. */}
+          <span className="hidden text-sm xl:ml-2 xl:inline">{part?.hours ?? "Most played"}</span>
         </div>
-        {/* Phones have no room for the hours; the sky above shows them. */}
-        <span className="hidden text-sm sm:ml-2 sm:inline">{part?.hours ?? "Most played"}</span>
       </div>
 
       {picks.length > 0 ? (
@@ -177,7 +181,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
           // Phones show three stations at a time, one below the other, with
           // the next three peeking in from the edge. Those fill the width, so
           // the first ones' play icons don't end up beside their names.
-          className={`mt-1 grid snap-x snap-mandatory scroll-px-5 grid-flow-col grid-rows-[repeat(3,auto)] gap-x-6 pb-1 sm:mt-5 sm:grid-flow-row sm:grid-cols-2 sm:grid-rows-none sm:gap-x-8 sm:pb-0 xl:grid-cols-3 ${
+          className={`mt-1 grid snap-x snap-mandatory scroll-px-5 grid-flow-col grid-rows-[repeat(3,auto)] gap-x-6 pb-1 sm:mt-3 sm:grid-flow-row sm:grid-cols-2 sm:grid-rows-none sm:gap-x-8 sm:pb-0 xl:grid-cols-3 ${
             picks.length > 3 ? "grid-cols-[88%_100%]" : "grid-cols-[100%]"
           } ${SWIPE_ROW}`}
         >
@@ -201,18 +205,18 @@ export function RightNow({ stations }: { stations: Station[] }) {
                       : playStation(station, picks, "right_now")
                   }
                   aria-label={`${active ? "Pause" : "Play"} ${name}`}
-                  className="flex min-h-11 w-full items-center gap-4 py-1 text-left focus-visible:outline-current sm:min-h-16 sm:py-2.5"
+                  className="flex min-h-11 w-full items-center gap-4 py-1 text-left focus-visible:outline-current sm:min-h-13 sm:py-1.5"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="line-clamp-1 font-display text-sm font-semibold leading-tight [overflow-wrap:anywhere] sm:line-clamp-2 sm:text-xl">
+                    <span className="line-clamp-1 font-display text-sm font-semibold leading-tight [overflow-wrap:anywhere] sm:text-base">
                       {name}
                     </span>
-                    <span className="mt-0.5 block truncate text-[11px]/4 sm:text-sm/5">
+                    <span className="mt-0.5 block truncate text-[11px]/4 sm:text-xs/4">
                       {genre ? `${genre} · ` : ""}
                       {getStationPlace(station)}
                     </span>
                   </span>
-                  <Icon aria-hidden className="h-4 w-4 shrink-0 fill-current sm:h-5 sm:w-5" />
+                  <Icon aria-hidden className="h-4 w-4 shrink-0 fill-current" />
                 </button>
               </li>
             );

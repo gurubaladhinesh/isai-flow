@@ -48,6 +48,13 @@ describe("getStationDisplayName", () => {
     expect(getStationDisplayName("suryan-fm-93-5")).toBe("Suryan FM 93.5");
   });
 
+  it("corrects known typing mistakes", () => {
+    expect(getStationDisplayName("Akkini FI")).toBe("Akkini FM");
+    expect(getStationDisplayName("AIT Tirunelveli FM")).toBe(
+      "AIR Tirunelveli FM",
+    );
+  });
+
   it("leaves names that already have spaces alone", () => {
     expect(getStationDisplayName("Kalai Fm-TAMIL extra")).toBe(
       "Kalai Fm-TAMIL extra",

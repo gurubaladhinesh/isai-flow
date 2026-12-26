@@ -59,6 +59,10 @@ import {
   buildStationIntro,
   buildStationListeningGuide,
 } from "@/src/lib/station-content";
+import {
+  getConfirmedFrequencies,
+  getPopularStationTitle,
+} from "@/src/lib/popular-stations";
 
 export const revalidate = 3600;
 
@@ -135,7 +139,7 @@ export async function generateMetadata({ params }: PageProps) {
   const ogImage = getStationOgImage(station);
 
   return {
-    title: `${baseTitle} Live – Listen Online Free | ${SITE_NAME}`,
+    title: `${getPopularStationTitle(station) ?? `${baseTitle} Live – Listen Online Free`} | ${SITE_NAME}`,
     description: `Listen to ${baseTitle} live now — free, in your browser, with no app or sign-up. ${location ? `Tamil radio from ${location}, ` : ""}${bitrateInfo} stream that keeps playing in the background.`,
     keywords: [
       `${baseTitle} online`,
@@ -212,6 +216,7 @@ export default async function StationPage({ params }: PageProps) {
   const stationPath = getStationUrl(station);
   const stationUrl = `${SITE_URL}${stationPath}`;
   const faqs = buildStationFaqs(station);
+  const frequencies = getConfirmedFrequencies(station);
   const insecureOnly = isInsecureOnly(station);
   const playableAlternative = insecureOnly
     ? relatedStations.find((item) => !isInsecureOnly(item))
@@ -366,6 +371,18 @@ export default async function StationPage({ params }: PageProps) {
             </dt>
             <dd className="mt-1 text-sm text-[var(--text)]">{locationLabel}</dd>
           </div>
+          {frequencies ? (
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-[var(--muted)]">
+                FM frequencies
+              </dt>
+              {frequencies.map((line) => (
+                <dd key={line} className="mt-1 text-sm text-[var(--text)]">
+                  {line}
+                </dd>
+              ))}
+            </div>
+          ) : null}
           <div>
             <dt className="text-xs uppercase tracking-wide text-[var(--muted)]">
               Audio quality
