@@ -1,5 +1,5 @@
-import { getPrimaryGenre, isNonHinduDevotional } from "@/src/lib/categories";
-import { isDefinitelyTamil, type Station } from "@/src/lib/station";
+import { canSuggest, getPrimaryGenre } from "@/src/lib/categories";
+import type { Station } from "@/src/lib/station";
 import { isInsecureOnly } from "@/src/lib/stream";
 
 /** A stretch of the day, and the kinds of station that suit it. */
@@ -114,29 +114,23 @@ export const PICK_COUNT = 6;
 
 /**
  * The stations to suggest, taking turns between the part's genres and most
- * played first (`stations` is in that order). Only certainly Tamil stations
- * are suggested, and none with only http links, which browsers usually block
- * on a secure site. When the genres run short, or no part is given, the most
+ * played first (`stations` is in that order). Only stations that pass
+ * `canSuggest` are used, and none with only http links, which browsers
+ * usually block on a secure site. When the genres run short, or no part is given, the most
  * played stations fill the rest.
  *
- * Dawn opens with Hindu devotional stations, then Carnatic. Those of other
- * religions are only used when these run short, and come last.
+ * Dawn shows all its devotional stations before the Carnatic ones.
  */
 export function pickStations(
   stations: Station[],
   part: DayPart | null,
   limit = PICK_COUNT,
 ): Station[] {
-  const tamil = stations.filter(
-    (station) => isDefinitelyTamil(station) && !isInsecureOnly(station),
+  const usable = stations.filter(
+    (station) => canSuggest(station) && !isInsecureOnly(station),
   );
-  const isDevotional = part?.genres.includes("devotional") ?? false;
-  const others = isDevotional ? tamil.filter(isNonHinduDevotional) : [];
   const lists = (part?.genres ?? []).map((slug) =>
-    tamil.filter(
-      (station) =>
-        getPrimaryGenre(station)?.slug === slug && !others.includes(station),
-    ),
+    usable.filter((station) => getPrimaryGenre(station)?.slug === slug),
   );
   const picks: Station[] = [];
   const longest = Math.max(0, ...lists.map((list) => list.length));
@@ -145,16 +139,15 @@ export function pickStations(
       if (list[turn] && picks.length < limit) picks.push(list[turn]);
     }
   }
-  for (const station of [...others, ...tamil]) {
+  for (const station of usable) {
     if (picks.length >= limit) break;
     if (!picks.includes(station)) picks.push(station);
   }
-  if (!isDevotional) return picks;
+  if (part?.id !== "dawn") return picks;
 
   const rank = (station: Station) => {
-    if (others.includes(station)) return 3;
     const list = lists.findIndex((items) => items.includes(station));
-    return list === -1 ? 2 : list;
+    return list === -1 ? lists.length : list;
   };
   return picks.sort((a, b) => rank(a) - rank(b));
 }

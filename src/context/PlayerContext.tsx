@@ -19,11 +19,11 @@ import {
 import {
   getStationDisplayName,
   getStationPlace,
-  isDefinitelyTamil,
   isStationLike,
   toStation,
   type Station,
 } from "@/src/lib/station";
+import { canSuggest, isNonHinduReligious } from "@/src/lib/categories";
 import {
   classifyStreamFailure,
   eventDetail,
@@ -1152,7 +1152,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const playRandom = useCallback(
     (stations: Station[]) => {
-      const pool = stations.filter(isDefinitelyTamil);
+      const pool = stations.filter(canSuggest);
       if (pool.length === 0) return;
       // Surprise me turns on shuffle, so the next button (including the one
       // in the phone's notification) gives another surprise.
@@ -1186,11 +1186,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const surprise = useCallback(() => {
     const pagePool = surprisePoolRef.current;
-    if (pagePool?.some(isDefinitelyTamil)) {
+    if (pagePool?.some(canSuggest)) {
       playRandom(pagePool);
       return;
     }
-    if (queueRef.current.filter(isDefinitelyTamil).length >= 2) {
+    if (queueRef.current.filter(canSuggest).length >= 2) {
       playRandom(queueRef.current);
       return;
     }
@@ -1202,7 +1202,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         // The listener may have started a station meanwhile.
         if (currentStationRef.current !== current) return;
         const stations = list.filter(isStationLike).map(toStation);
-        if (stations.some(isDefinitelyTamil)) playRandom(stations);
+        if (stations.some(canSuggest)) playRandom(stations);
         else notify({ message: SURPRISE_FAILED });
       })
       .catch(() => notify({ message: SURPRISE_FAILED }));
@@ -1216,7 +1216,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     autoShuffleRef.current = false;
     setShuffle(true);
     if (shufflePoolRef.current.length < 2) {
-      setShufflePool(queueRef.current);
+      setShufflePool(
+        queueRef.current.filter((item) => !isNonHinduReligious(item)),
+      );
     }
     if (shufflePoolRef.current.length >= 2) return;
     // Opened from a single station page: shuffle through the whole catalogue.
@@ -1227,7 +1229,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         const stations = list
           .filter(isStationLike)
           .map(toStation)
-          .filter(isDefinitelyTamil);
+          .filter(canSuggest);
         if (stations.length >= 2 && shufflePoolRef.current.length < 2) {
           setShufflePool(stations);
         }
@@ -1313,7 +1315,14 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           return;
         }
       }
-      const queue = queueRef.current;
+      // Passes over stations that only play when picked, unless the whole
+      // list is of that kind (a search for them, say).
+      const suggestable = queueRef.current.filter(
+        (item) =>
+          item.stationuuid === currentStationRef.current?.stationuuid ||
+          !isNonHinduReligious(item),
+      );
+      const queue = suggestable.length > 1 ? suggestable : queueRef.current;
       if (queue.length < 2) return;
       const index = queue.findIndex(
         (item) => item.stationuuid === currentStationRef.current?.stationuuid,

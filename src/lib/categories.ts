@@ -1,5 +1,6 @@
 import {
   getStationDisplayName,
+  isDefinitelyTamil,
   normalizeText,
   type Station,
 } from "@/src/lib/station";
@@ -141,15 +142,23 @@ export function getPrimaryGenre(station: Station): Genre | undefined {
   ).find((genre) => genre !== undefined);
 }
 
+// The last three are Christian stations whose listing doesn't say so; their
+// streams do.
 const NON_HINDU_PATTERN =
-  /christ|catholic|church|gospel|jesus|yesu|jehovah|bible|islam|muslim|quran|buddh|sikh|gurbani|\bjain/;
+  /christ|catholic|church|gospel|jesus|yesu|jehovah|bible|islam|muslim|quran|buddh|sikh|gurbani|\bjain|god'?s blessing|healer radio|sweety fm/;
 
-/** A devotional station of a religion other than Hinduism. */
-export function isNonHinduDevotional(station: Station): boolean {
-  return (
-    getPrimaryGenre(station)?.slug === "devotional" &&
-    NON_HINDU_PATTERN.test(stationHaystack(station))
-  );
+/** A religious station of a religion other than Hinduism. */
+export function isNonHinduReligious(station: Station): boolean {
+  return NON_HINDU_PATTERN.test(stationHaystack(station));
+}
+
+/**
+ * Whether the app may choose this station by itself (Surprise me, shuffle,
+ * the top of the home page). It must certainly be Tamil, and stations of
+ * religions other than Hinduism only play when the listener picks them.
+ */
+export function canSuggest(station: Station): boolean {
+  return isDefinitelyTamil(station) && !isNonHinduReligious(station);
 }
 
 export interface Location {

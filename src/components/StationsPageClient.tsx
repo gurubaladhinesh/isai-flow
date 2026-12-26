@@ -12,13 +12,13 @@ import { useSearchParams } from "next/navigation";
 import { ChevronDown, Gauge, Search, Shuffle, X } from "lucide-react";
 import {
   getCountryLabel,
-  isDefinitelyTamil,
   type Station,
 } from "@/src/lib/station";
 import { StationDirectory } from "@/src/components/StationDirectory";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { stationMatchesQuery } from "@/src/lib/station-search";
 import {
+  canSuggest,
   GENRES,
   getCountries,
   getPrimaryGenre,
@@ -321,8 +321,9 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
     scrollToCatalog();
   };
 
-  // Surprises are always Tamil: from what's on screen, else the catalogue.
-  const surprisePool = filteredStations.some(isDefinitelyTamil)
+  // From what's on screen, else the catalogue; the player drops stations
+  // that `canSuggest` rules out.
+  const surprisePool = filteredStations.some(canSuggest)
     ? filteredStations
     : stations;
   const handleSurprise = () => playRandom(surprisePool);

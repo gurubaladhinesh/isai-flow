@@ -79,6 +79,9 @@ describe("pickStations", () => {
 
   describe("at dawn", () => {
     const catholic = makeStation({ name: "Tamil Catholic Radio" });
+    const healer = makeStation({ name: "healer-radio", tags: "tamil" });
+    const sweety = makeStation({ name: "Sweety FM", tags: "tamil" });
+    const blessing = makeStation({ name: "God's Blessing Tamil Radio" });
     const quran = makeStation({ name: "Quran in Tamil", tags: "islam" });
     const shaiva = makeStation({ name: "Shaiva Lahari Tamil" });
     const veena = makeStation({ name: "Tamil Veena" });
@@ -88,15 +91,10 @@ describe("pickStations", () => {
       expect(pickStations(list, part("dawn"), 3)).toEqual([bakthi, shaiva, veena]);
     });
 
-    it("puts stations of other religions last when there is room", () => {
-      const list = [catholic, film, quran, veena, bakthi];
-      expect(pickStations(list, part("dawn"))).toEqual([
-        bakthi,
-        veena,
-        film,
-        catholic,
-        quran,
-      ]);
+    it("leaves out stations of other religions, even with room to spare", () => {
+      const list = [catholic, healer, sweety, blessing, film, quran, veena, bakthi];
+      expect(pickStations(list, part("dawn"))).toEqual([bakthi, veena, film]);
+      expect(pickStations(list, null)).toEqual([film, veena, bakthi]);
     });
   });
 

@@ -608,6 +608,41 @@ describe("next and previous", () => {
   });
 });
 
+describe("stations of religions other than Hinduism", () => {
+  const christian = makeStation({ name: "Tamil Christian Radio" });
+  const jesus = makeStation({ name: "Jesus FM", tags: "tamil" });
+  const [a, b] = [makeStation(), makeStation()];
+
+  it("are never a surprise, also when shuffle goes on", async () => {
+    setup();
+    act(() => player.playRandom([christian, a, jesus, b]));
+    for (let turn = 0; turn < 8; turn += 1) {
+      await advance();
+      expect([a.stationuuid, b.stationuuid]).toContain(
+        player.currentStation?.stationuuid,
+      );
+      act(() => player.playNext());
+    }
+  });
+
+  it("play when clicked, and next passes over them", async () => {
+    setup();
+    await play(christian, [a, christian, jesus, b]);
+    expect(player.currentStation?.stationuuid).toBe(christian.stationuuid);
+    act(() => player.playNext());
+    expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+    act(() => player.playPrevious());
+    expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+  });
+
+  it("can be stepped through in a list of nothing else", async () => {
+    setup();
+    await play(christian, [christian, jesus]);
+    act(() => player.playNext());
+    expect(player.currentStation?.stationuuid).toBe(jesus.stationuuid);
+  });
+});
+
 describe("Surprise me", () => {
   it("is what play does until a station is loaded, then it plays and pauses", async () => {
     const { audio } = setup();
