@@ -4,6 +4,8 @@ const CENTER_X = 232;
 const HORIZON_Y = 172;
 const RADIUS_X = 160;
 const RADIUS_Y = 122;
+/** Keeps the sun and moon, drawn 52 wide, clear of the hour labels. */
+const LIGHT_SCALE = 0.7;
 
 const DAY_HOURS = [4, 6, 8, 10, 12, 14, 16, 18, 20];
 const NIGHT_HOURS = [20, 22, 0, 2, 4];
@@ -128,7 +130,7 @@ export function SkyArc({
             </clipPath>
           </defs>
           <g clipPath="url(#sky-above-horizon)">
-            <g data-sky-light transform={`translate(${position.x} ${position.y})`}>
+            <g data-sky-light transform={`translate(${position.x} ${position.y}) scale(${LIGHT_SCALE})`}>
               {isNight ? <Moon {...part.light} /> : <Sun {...part.light} />}
             </g>
           </g>
