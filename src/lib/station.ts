@@ -79,6 +79,12 @@ export function isStationLike(value: unknown): value is RawStation {
 
 const UPPERCASE_WORDS = new Set(["fm", "am", "air", "hd", "tv", "ks", "msv", "jn", "ttr", "ibc", "trt", "slbc", "sl", "ar", "cir"]);
 
+/** Typing mistakes in Radio Browser's names, checked against the station. */
+const NAME_FIXES: Record<string, string> = {
+  "akkini fi": "Akkini FM",
+  "ait tirunelveli fm": "AIR Tirunelveli FM",
+};
+
 /**
  * Turns slug-like names from Radio Browser ("90s-tamil-melodies",
  * "Aanmeega_Sudar") into readable titles ("90s Tamil Melodies").
@@ -88,6 +94,8 @@ const UPPERCASE_WORDS = new Set(["fm", "am", "air", "hd", "tv", "ks", "msv", "jn
 export function getStationDisplayName(name: string): string {
   const trimmed = name.trim().replace(/\s+/g, " ");
   if (!trimmed) return "Untitled Station";
+  const fixed = NAME_FIXES[trimmed.toLowerCase()];
+  if (fixed) return fixed;
   if (/\s/.test(trimmed) || !/[-_]/.test(trimmed)) return trimmed;
 
   return trimmed
