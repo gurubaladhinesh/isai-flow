@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { DAY_PARTS, getDayPartId, pickStations } from "@/src/lib/day-parts";
+import { GENRES } from "@/src/lib/categories";
+import { makeStation } from "@/src/test/stations";
+
+const part = (id: string) => DAY_PARTS.find((item) => item.id === id)!;
+
+describe("getDayPartId", () => {
+  it.each([
+    [0, "night"],
+    [3, "night"],
+    [4, "dawn"],
+    [6, "dawn"],
+    [7, "morning"],
+    [10, "morning"],
+    [11, "afternoon"],
+    [15, "afternoon"],
+    [16, "evening"],
+    [19, "evening"],
+    [20, "night"],
+    [23, "night"],
+  ])("puts hour %i in the %s", (hour, id) => {
+    expect(getDayPartId(hour)).toBe(id);
+  });
+});
+
+describe("pickStations", () => {
+  const film = makeStation({ name: "Tamil Film Hits" });
+  const fm = makeStation({ name: "Covai FM" });
+  const fm2 = makeStation({ name: "Nellai FM" });
+  const comedy = makeStation({ name: "Tamil Comedy" });
+  const bakthi = makeStation({ name: "Tamil Bakthi" });
+  const all = [film, fm, fm2, comedy, bakthi];
+
+  it("only uses genres that exist", () => {
+    const slugs = GENRES.map((genre) => genre.slug);
+    for (const { genres } of DAY_PARTS) {
+      for (const slug of genres) expect(slugs).toContain(slug);
+    }
+  });
+
+  it("takes turns between the genres, most played first", () => {
+    expect(pickStations(all, part("evening"), 4)).toEqual([fm, film, comedy, fm2]);
+  });
+
+  it("fills up with the most played stations, without repeats", () => {
+    expect(pickStations(all, part("dawn"), 3)).toEqual([bakthi, film, fm]);
+    expect(pickStations(all, part("dawn"))).toHaveLength(all.length);
+  });
+
+  it("suggests the most played stations when the time isn't known", () => {
+    expect(pickStations(all, null, 2)).toEqual([film, fm]);
+  });
+
+  it("leaves out stations that may not be Tamil", () => {
+    const mixed = makeStation({
+      name: "World Bakthi",
+      language: "hindi,tamil",
+      state: "Queensland",
+    });
+    expect(pickStations([mixed, ...all], part("dawn"))).not.toContain(mixed);
+  });
+});

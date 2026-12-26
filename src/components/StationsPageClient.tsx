@@ -11,12 +11,13 @@ import {
 import { useSearchParams } from "next/navigation";
 import { Gauge, Search, Shuffle, X } from "lucide-react";
 import { isDefinitelyTamil, type Station } from "@/src/lib/station";
-import { StationGrid } from "@/src/components/StationGrid";
+import { StationDirectory } from "@/src/components/StationDirectory";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { stationMatchesQuery } from "@/src/lib/station-search";
 import {
   GENRES,
   getCountries,
+  getPrimaryGenre,
   stationMatchesGenre,
 } from "@/src/lib/categories";
 import {
@@ -37,11 +38,8 @@ import {
 interface StationsPageClientProps {
   /** The whole catalogue, most played first. */
   stations: Station[];
-  pageSize?: number;
 }
 
-const POPULAR_COUNT = 8;
-const REVEAL_ROOT_MARGIN = "0px 0px 150% 0px";
 const MAX_COUNTRY_CHIPS = 6;
 
 function readNoLowDataState() {
@@ -53,6 +51,9 @@ interface FilterOption {
   id: string;
   label: string;
   count: number;
+  /** Genre chips wear the colour of their stations' dots. */
+  color?: string;
+  tint?: string;
   matches: (station: Station) => boolean;
 }
 
@@ -76,17 +77,12 @@ function SectionHeading({
   );
 }
 
-export function StationsPageClient({
-  stations,
-  pageSize = 48,
-}: StationsPageClientProps) {
+export function StationsPageClient({ stations }: StationsPageClientProps) {
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [filterId, setFilterId] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState(pageSize);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const catalogRef = useRef<HTMLDivElement | null>(null);
-  const stateRef = useRef({ visibleCount, query, filterId });
+  const stateRef = useRef({ query, filterId });
   const { playRandom, setSurprisePool } = usePlayer();
   // Low data: only stations at 64 kbps or less. Combines with the genre
   // chips and search; remembered, and on by default with Data Saver.
@@ -100,8 +96,8 @@ export function StationsPageClient({
   const trimmedQuery = query.trim();
 
   useEffect(() => {
-    stateRef.current = { visibleCount, query, filterId };
-  }, [visibleCount, query, filterId]);
+    stateRef.current = { query, filterId };
+  }, [query, filterId]);
 
   // Keep the search in the address (?q=) so it can be shared and survives
   // Back. replaceState avoids a history entry per keystroke.
@@ -130,8 +126,7 @@ export function StationsPageClient({
     if (urlQuery === urlQueryRef.current) return;
     urlQueryRef.current = urlQuery;
     setQuery(urlQuery);
-    setVisibleCount(pageSize);
-  }, [searchParams, pageSize]);
+  }, [searchParams]);
 
   // "/" focuses search, as on most media sites.
   useEffect(() => {
@@ -159,6 +154,8 @@ export function StationsPageClient({
     const genreOptions = GENRES.map((genre) => ({
       id: `genre:${genre.slug}`,
       label: genre.chip,
+      color: genre.color,
+      tint: genre.tint,
       count: stations.filter((station) => stationMatchesGenre(station, genre))
         .length,
       matches: (station: Station) => stationMatchesGenre(station, genre),
@@ -172,7 +169,15 @@ export function StationsPageClient({
         count: country.count,
         matches: (station: Station) => station.country === country.name,
       }));
-    return [...genreOptions, ...countryOptions].filter(
+    // Stations no genre fits, so the chips cover the whole catalogue.
+    const isUnsorted = (station: Station) => !getPrimaryGenre(station);
+    const otherOption = {
+      id: "genre:other",
+      label: "More Tamil radio",
+      count: stations.filter(isUnsorted).length,
+      matches: isUnsorted,
+    };
+    return [...genreOptions, otherOption, ...countryOptions].filter(
       (option) => option.count > 0,
     );
   }, [stations]);
@@ -195,19 +200,6 @@ export function StationsPageClient({
     return list;
   }, [stations, activeFilter, trimmedQuery, lowData]);
 
-  const popularStations = useMemo(
-    () => stations.slice(0, POPULAR_COUNT),
-    [stations],
-  );
-
-  const catalogStations = useMemo(
-    () => (isBrowsing ? stations.slice(POPULAR_COUNT) : filteredStations),
-    [isBrowsing, stations, filteredStations],
-  );
-
-  const visibleStations = catalogStations.slice(0, visibleCount);
-  const hasMore = visibleCount < catalogStations.length;
-
   // Restore where the listener was when they come back to the page.
   useEffect(() => {
     const hash = window.location.hash.replace(/^#/, "");
@@ -220,10 +212,17 @@ export function StationsPageClient({
     }
 
     const saved = readHomeScrollState();
-    if (!saved || searchParams.get("q") || !shouldRestoreScroll()) return;
+    const cameBack = shouldRestoreScroll();
+    if (searchParams.get("q")) {
+      // A shared search link: show the results, not the top of the page.
+      requestAnimationFrame(() => {
+        catalogRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+      });
+      return;
+    }
+    if (!saved || !cameBack) return;
 
     requestAnimationFrame(() => {
-      setVisibleCount(Math.max(pageSize, saved.visibleCount));
       setQuery(saved.query);
       setFilterId(saved.filter);
       requestAnimationFrame(() => smoothScrollTo(saved.scrollY, "instant"));
@@ -236,7 +235,6 @@ export function StationsPageClient({
     const current = stateRef.current;
     saveHomeScrollState({
       scrollY: window.scrollY,
-      visibleCount: current.visibleCount,
       query: current.query,
       filter: current.filterId,
     });
@@ -281,24 +279,6 @@ export function StationsPageClient({
     };
   }, [persistScrollState]);
 
-  // Reveal more tiles as the listener nears the end. All data is already
-  // here, so this only limits how many tiles render at once.
-  useEffect(() => {
-    if (!hasMore) return;
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((count) => count + pageSize);
-        }
-      },
-      { rootMargin: REVEAL_ROOT_MARGIN },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [hasMore, pageSize, visibleCount]);
-
   const scrollToCatalog = () => {
     const catalog = catalogRef.current;
     if (catalog && catalog.getBoundingClientRect().top < 0) {
@@ -308,18 +288,15 @@ export function StationsPageClient({
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
-    setVisibleCount(pageSize);
   };
 
   const handleFilter = (id: string | null) => {
     setFilterId((current) => (current === id ? null : id));
-    setVisibleCount(pageSize);
     scrollToCatalog();
   };
 
   const handleLowData = () => {
     saveLowDataChoice(!lowData);
-    setVisibleCount(pageSize);
     scrollToCatalog();
   };
 
@@ -453,10 +430,21 @@ export function StationsPageClient({
                 type="button"
                 onClick={() => handleFilter(option.id)}
                 className={chipClass(option.id === activeFilter?.id)}
+                style={
+                  option.color
+                    ? option.id === activeFilter?.id
+                      ? {
+                          background: option.color,
+                          borderColor: option.color,
+                          color: "#fff",
+                        }
+                      : { background: option.tint, color: option.color }
+                    : undefined
+                }
                 aria-pressed={option.id === activeFilter?.id}
               >
                 {option.label}
-                <span className="ml-1 opacity-60">{option.count}</span>
+                <span className="ml-1 opacity-80">{option.count}</span>
               </button>
             ))}
           </div>
@@ -476,21 +464,6 @@ export function StationsPageClient({
         ) : null}
       </div>
 
-      {isBrowsing && popularStations.length > 0 ? (
-        <section className="space-y-3">
-          <SectionHeading
-            id="popular"
-            title="Popular now"
-            description="Most played Tamil streams this week."
-          />
-          <StationGrid
-            stations={popularStations}
-            priorityCount={8}
-            queue={stations}
-          />
-        </section>
-      ) : null}
-
       <section className="space-y-3">
         <SectionHeading
           id="all-stations"
@@ -501,24 +474,15 @@ export function StationsPageClient({
               : resultsDescription
           }
         />
-        <StationGrid
-          stations={visibleStations}
-          queue={isBrowsing ? stations : filteredStations}
-          priorityCount={isBrowsing ? 0 : 8}
+        <StationDirectory
+          stations={filteredStations}
           emptyMessage={
             stations.length === 0
               ? "Stations couldn’t be loaded right now. Please refresh in a moment."
-              : "No stations match your search. Try another name, city or tag."
+              : undefined
           }
         />
-        {hasMore ? <div ref={sentinelRef} className="h-px" aria-hidden /> : null}
       </section>
-
-      {!hasMore && catalogStations.length > pageSize ? (
-        <div className="flex items-center justify-center pb-2 text-[11px] text-[var(--muted)]">
-          You’ve reached the end of the list.
-        </div>
-      ) : null}
     </div>
   );
 }
