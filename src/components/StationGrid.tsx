@@ -77,7 +77,7 @@ const StationTile = memo(
           type="button"
           className={`absolute right-1.5 top-1.5 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/55 backdrop-blur transition hover:scale-105 ${
             favorited
-              ? "text-[var(--warm)]"
+              ? "text-[var(--favorite-on-dark)]"
               : "text-white/80 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
           }`}
           onClick={(e) => {

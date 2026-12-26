@@ -22,9 +22,9 @@ import type { Station } from "@/src/lib/station";
 
 const mocks = vi.hoisted(() => ({
   reportStationPlay: vi.fn(() => Promise.resolve()),
-  playCue: vi.fn<(kind: "out" | "in", volume: number) => Promise<void>>(() =>
-    Promise.resolve(),
-  ),
+  playCue: vi.fn<(volume: number) => Promise<void>>(() => Promise.resolve()),
+  startKeepAlive: vi.fn(),
+  stopKeepAlive: vi.fn(),
   stopCue: vi.fn(),
   hlsInstances: [] as Array<{
     src: string | null;
@@ -43,10 +43,15 @@ vi.mock("@/src/lib/radio-browser-hosts", () => ({
 }));
 
 vi.mock("@/src/lib/cue", () => ({
-  CUE_MS: 1_000,
-  playCue: mocks.playCue,
+  playOutageCue: mocks.playCue,
   stopCue: mocks.stopCue,
   unlockCues: () => {},
+}));
+
+vi.mock("@/src/lib/keep-alive", () => ({
+  startKeepAlive: mocks.startKeepAlive,
+  stopKeepAlive: mocks.stopKeepAlive,
+  unlockKeepAlive: () => {},
 }));
 
 vi.mock("hls.js", () => {
@@ -202,6 +207,8 @@ beforeEach(() => {
   installFakeAudio();
   mocks.reportStationPlay.mockClear();
   mocks.playCue.mockClear();
+  mocks.startKeepAlive.mockClear();
+  mocks.stopKeepAlive.mockClear();
   mocks.hlsInstances.length = 0;
   mediaHandlers.clear();
   fakeMediaSession.metadata = null;
@@ -585,6 +592,32 @@ describe("next and previous", () => {
 });
 
 describe("Surprise me", () => {
+  it("is what play does until a station is loaded, then it plays and pauses", async () => {
+    const { audio } = setup();
+    const pool = [makeStation(), makeStation(), makeStation()];
+    act(() => player.setSurprisePool(pool));
+    act(() => player.togglePlay());
+    await advance();
+    await fire(audio, "playing");
+    const picked = player.currentStation?.stationuuid;
+    expect(pool.map((s) => s.stationuuid)).toContain(picked);
+
+    act(() => player.togglePlay());
+    expect(player.isPlaying).toBe(false);
+    act(() => player.togglePlay());
+    await advance();
+    expect(player.isPlaying).toBe(true);
+    expect(player.currentStation?.stationuuid).toBe(picked);
+  });
+
+  it("says so when the stations can't be loaded", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("x"))));
+    setup();
+    act(() => player.togglePlay());
+    await advance();
+    expect(screen.getByRole("status").textContent).toMatch(/internet/);
+  });
+
   it("only ever picks definitely Tamil stations, on next as well", async () => {
     setup();
     const mixed = Array.from({ length: 10 }, () =>
@@ -734,6 +767,33 @@ describe("shuffle", () => {
     await advance();
     expect(player.currentStation?.stationuuid).toBe(chosen.stationuuid);
     expect(player.shuffle).toBe(true);
+  });
+
+  it("next after previous returns to the station that was playing", async () => {
+    setup();
+    const pool = Array.from({ length: 30 }, () => makeStation());
+    act(() => player.playRandom(pool));
+    await advance();
+    const visited = [player.currentStation?.stationuuid];
+    for (let i = 0; i < 3; i += 1) {
+      act(() => player.playNext());
+      await advance();
+      visited.push(player.currentStation?.stationuuid);
+    }
+    for (const id of [visited[2], visited[1]]) {
+      act(() => player.playPrevious());
+      await advance();
+      expect(player.currentStation?.stationuuid).toBe(id);
+    }
+    for (const id of [visited[2], visited[3]]) {
+      act(() => player.playNext());
+      await advance();
+      expect(player.currentStation?.stationuuid).toBe(id);
+    }
+    // And back again.
+    act(() => player.playPrevious());
+    await advance();
+    expect(player.currentStation?.stationuuid).toBe(visited[2]);
   });
 
   it("choosing a station ends shuffle only if Surprise me started it", async () => {
@@ -1265,8 +1325,11 @@ describe("when the connection drops mid-play", () => {
   });
 });
 
-describe("outage sounds", () => {
-  const cues = () => mocks.playCue.mock.calls.map(([kind]) => kind);
+describe("staying alive in the background during an outage", () => {
+  /** Whether the inaudible loop is on, going by the last call. */
+  const keptAlive = () =>
+    (mocks.startKeepAlive.mock.invocationCallOrder.at(-1) ?? 0) >
+    (mocks.stopKeepAlive.mock.invocationCallOrder.at(-1) ?? 0);
 
   async function playLive() {
     const { audio } = setup();
@@ -1275,28 +1338,73 @@ describe("outage sounds", () => {
     return audio;
   }
 
-  it("plays one tone when the radio goes quiet, and fades back in", async () => {
+  it("lasts from the drop until the station plays again", async () => {
     const audio = await playLive();
+    expect(keptAlive()).toBe(false);
     const internet = noInternet();
     await network("offline");
-    expect(cues()).toEqual([]); // still audible
-
+    expect(keptAlive()).toBe(true); // before the audio runs out
     await fire(audio, "waiting");
-    expect(cues()).toEqual(["out"]);
-    await advance(20_000);
-    expect(cues()).toEqual(["out"]);
+    await advance(10 * 60_000);
+    expect(keptAlive()).toBe(true);
 
     internet.up = true;
     await network("online");
-    expect(cues()).toEqual(["out"]); // not until audio is really back
-    expect(audio.volume).toBe(0);
+    expect(keptAlive()).toBe(true); // still connecting
+    await fire(audio, "playing");
+    expect(keptAlive()).toBe(false);
+  });
+
+  it("ends when the listener pauses, or when the player gives up", async () => {
+    const audio = await playLive();
+    noInternet();
+    await fire(audio, "error");
+    act(() => player.togglePlay());
+    expect(keptAlive()).toBe(false);
+
+    act(() => player.togglePlay());
+    await fire(audio, "playing");
+    await fire(audio, "error");
+    expect(keptAlive()).toBe(true);
+    await advance(30 * 60_000 + 2_000);
+    expect(keptAlive()).toBe(false);
+  });
+
+  it("is not used while paused", async () => {
+    await playLive();
+    act(() => player.togglePlay());
+    await network("offline");
+    expect(keptAlive()).toBe(false);
+  });
+});
+
+describe("outage tone", () => {
+  const cues = () => mocks.playCue.mock.calls.length;
+
+  async function playLive() {
+    const { audio } = setup();
+    await play(twoLinkStation());
+    await fire(audio, "playing");
+    return audio;
+  }
+
+  it("plays one tone when the radio goes quiet, and none when it returns", async () => {
+    const audio = await playLive();
+    const internet = noInternet();
+    await network("offline");
+    expect(cues()).toBe(0); // still audible
+
+    await fire(audio, "waiting");
+    expect(cues()).toBe(1);
+    await advance(20_000);
+    expect(cues()).toBe(1);
+
+    internet.up = true;
+    await network("online");
+    expect(cues()).toBe(1); // not until audio is really back
 
     await fire(audio, "playing");
-    expect(cues()).toEqual(["out", "in"]);
-    await advance(500);
-    expect(audio.volume).toBeGreaterThan(0.3);
-    expect(audio.volume).toBeLessThan(0.5);
-    await advance(600);
+    expect(cues()).toBe(1);
     expect(audio.volume).toBeCloseTo(0.8);
   });
 
@@ -1316,9 +1424,9 @@ describe("outage sounds", () => {
     );
     await fire(audio, "waiting");
     await advance(1_900);
-    expect(cues()).toEqual([]);
+    expect(cues()).toBe(0);
     await advance(200);
-    expect(cues()).toEqual(["out"]);
+    expect(cues()).toBe(1);
     expect(player.isReconnecting).toBe(true);
   });
 
@@ -1330,7 +1438,7 @@ describe("outage sounds", () => {
     await fire(audio, "waiting");
     await advance(7_000);
     await fire(audio, "playing");
-    expect(cues()).toEqual([]);
+    expect(cues()).toBe(0);
     expect(audio.volume).toBeCloseTo(0.8);
   });
 
@@ -1342,7 +1450,7 @@ describe("outage sounds", () => {
     await fire(audio, "playing");
     await play(makeStation());
     await fire(audio, "playing");
-    expect(cues()).toEqual([]);
+    expect(cues()).toBe(0);
   });
 
   it("stays silent when a station is started without internet", async () => {
@@ -1352,7 +1460,7 @@ describe("outage sounds", () => {
     await play(twoLinkStation());
     await fire(audio, "error");
     await advance(30_000);
-    expect(cues()).toEqual([]);
+    expect(cues()).toBe(0);
   });
 
   it("stays silent when the internet drops while paused", async () => {
@@ -1361,22 +1469,22 @@ describe("outage sounds", () => {
     noInternet();
     await network("offline");
     await advance(10_000);
-    expect(cues()).toEqual([]);
+    expect(cues()).toBe(0);
   });
 
-  it("drops the fade-in when the listener pauses or changes station", async () => {
+  it("is not repeated when the listener pauses or changes station", async () => {
     const audio = await playLive();
     const internet = noInternet();
     await network("offline");
     await fire(audio, "waiting");
-    expect(cues()).toEqual(["out"]);
+    expect(cues()).toBe(1);
 
     act(() => player.togglePlay());
     internet.up = true;
     await network("online");
     await play(makeStation());
     await fire(audio, "playing");
-    expect(cues()).toEqual(["out"]);
+    expect(cues()).toBe(1);
     expect(audio.volume).toBeCloseTo(0.8);
   });
 });

@@ -72,7 +72,7 @@ export function StationPlayControls({
         onClick={() => toggleFavorite(station)}
         className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-medium transition ${
           favorited
-            ? "border-[var(--warm)]/40 bg-[var(--warm-soft)] text-[var(--warm)]"
+            ? "border-[var(--favorite)]/40 bg-[var(--favorite)]/10 text-[var(--favorite)]"
             : "border-[var(--border)] bg-ink/5 text-[var(--muted)] hover:text-[var(--text)]"
         }`}
         aria-pressed={favorited}

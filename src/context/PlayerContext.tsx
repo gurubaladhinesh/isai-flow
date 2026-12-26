@@ -30,7 +30,12 @@ import {
 import { getStreamCandidates, isHlsStream, isInsecureOnly } from "@/src/lib/stream";
 import { STATION_DEFAULT_ARTWORK } from "@/src/components/StationArtwork";
 import { reportStationPlay } from "@/src/lib/radio-browser-hosts";
-import { CUE_MS, playCue, stopCue, unlockCues } from "@/src/lib/cue";
+import { playOutageCue, stopCue, unlockCues } from "@/src/lib/cue";
+import {
+  startKeepAlive,
+  stopKeepAlive,
+  unlockKeepAlive,
+} from "@/src/lib/keep-alive";
 import { createNetworkCheck, type NetworkCheck } from "@/src/lib/network-check";
 
 interface PlayerContextValue {
@@ -79,6 +84,7 @@ interface PlayerContextValue {
   surprise: () => void;
   /** Lets a page say which stations a surprise (S key) picks from. */
   setSurprisePool: (pool: Station[] | null) => void;
+  /** Play or pause; with no station loaded yet, plays a surprise. */
   togglePlay: () => void;
   playNext: () => void;
   playPrevious: () => void;
@@ -100,6 +106,8 @@ interface Notice extends NoticeOptions {
   id: number;
 }
 
+const SURPRISE_FAILED =
+  "Couldn’t load the stations. Check your internet connection and try again.";
 const NOTICE_MS = 5_000;
 const NOTICE_WITH_ACTION_MS = 8_000;
 
@@ -143,7 +151,7 @@ const RECONNECT_SLOW_CONNECT_TIMEOUT_MS = 15_000;
 // One return of the internet can cause several signals ("online", a new
 // network type): those this soon after a try began don't interrupt it.
 const SAME_SIGNAL_MS = 2_000;
-// The fade-out tone marks the moment the radio goes quiet. If the internet
+// The outage tone marks the moment the radio goes quiet. If the internet
 // is only found to be down later than this, the moment has passed.
 const CUE_WINDOW_MS = 5_000;
 // A plain (non-HLS) stream that stalls this long mid-play is reconnected.
@@ -338,12 +346,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const lastTryAtRef = useRef(0);
   // When a playing station went quiet by itself, or null while it is heard.
   const silentSinceRef = useRef<number | null>(null);
-  // True once the fade-out tone played for this outage: the station then
-  // fades back in when it returns.
+  // True once the tone played for this outage.
   const outageCueRef = useRef(false);
   const volumeRef = useRef(DEFAULT_VOLUME);
-  // While set, the station is silenced or fading in after an outage.
-  const fadeRef = useRef<{ timer: number | null } | null>(null);
   const stallTimerRef = useRef<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // For http-only stations: the stream plays when opened in its own tab.
@@ -359,6 +364,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const [shufflePoolSize, setShufflePoolSize] = useState(0);
   // Stations shuffle moved away from, so "previous" can go back.
   const shuffleHistoryRef = useRef<Station[]>([]);
+  // Stations "previous" moved away from, so "next" returns to them before
+  // it picks new surprises.
+  const shuffleForwardRef = useRef<Station[]>([]);
   const [castAvailable, setCastAvailable] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeIdRef = useRef(0);
@@ -413,36 +421,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   useEffect(() => {
     volumeRef.current = phone ? 1 : volume;
     const audio = audioRef.current;
-    if (audio && !fadeRef.current) audio.volume = volumeRef.current;
+    if (audio) audio.volume = volumeRef.current;
   }, [volume, phone]);
-
-  /** Ends any silence or fade after an outage, back to the normal volume. */
-  const endFade = useCallback(() => {
-    const fade = fadeRef.current;
-    if (!fade) return;
-    if (fade.timer !== null) window.clearInterval(fade.timer);
-    fadeRef.current = null;
-    if (audioRef.current) audioRef.current.volume = volumeRef.current;
-  }, []);
-
-  const silence = useCallback(() => {
-    endFade();
-    fadeRef.current = { timer: null };
-    if (audioRef.current) audioRef.current.volume = 0;
-  }, [endFade]);
-
-  const fadeIn = useCallback(() => {
-    silence();
-    const startedAt = Date.now();
-    const timer = window.setInterval(() => {
-      const progress = (Date.now() - startedAt) / CUE_MS;
-      if (progress >= 1) endFade();
-      else if (audioRef.current) {
-        audioRef.current.volume = volumeRef.current * progress;
-      }
-    }, 40);
-    fadeRef.current = { timer };
-  }, [endFade, silence]);
 
   useEffect(() => {
     if (!errorMessage) return;
@@ -519,17 +499,17 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const clearReconnect = useCallback(() => {
     reconnectRef.current = null;
     networkCheckRef.current?.stop();
+    stopKeepAlive();
     silentSinceRef.current = null;
     outageCueRef.current = false;
     setIsReconnecting(false);
   }, []);
 
-  /** Like `clearReconnect`, when the station did not come back: no fade-in. */
+  /** Like `clearReconnect`, when the station did not come back. */
   const abandonReconnect = useCallback(() => {
     clearReconnect();
     stopCue();
-    endFade();
-  }, [clearReconnect, endFade]);
+  }, [clearReconnect]);
 
   /** Releases the stream's connection and quietly empties the player. */
   const releaseAudio = useCallback(() => {
@@ -558,7 +538,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   }, []);
 
   /**
-   * The fade-out tone: only when a playing station has just gone quiet and
+   * The outage tone: only when a playing station has just gone quiet and
    * the internet is known to be down, once per outage.
    */
   const cueOutage = useCallback(() => {
@@ -575,7 +555,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     outageCueRef.current = true;
     // On a TV or speaker the tone would play on the phone instead.
     if (audioRef.current?.remote?.state !== "connected") {
-      void playCue("out", volumeRef.current);
+      void playOutageCue(volumeRef.current);
     }
   }, []);
 
@@ -617,6 +597,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       silentSinceRef.current ??= Date.now();
       if (navigator.onLine === false) networkDownRef.current = true;
       cueOutage();
+      startKeepAlive();
       networkCheckRef.current?.start();
       connectTimerRef.current = window.setTimeout(() => {
         connectTimerRef.current = null;
@@ -767,8 +748,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
       ignorePauseRef.current = true;
       setIsBuffering(true);
-      // Coming back after an outage: silent until it fades in.
-      if (outageCueRef.current) silence();
       // Some servers accept the connection but never send audio.
       connectTimerRef.current = window.setTimeout(
         () => handleStreamFailure(session, "timeout"),
@@ -869,7 +848,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       handleStreamFailure,
       notify,
       setIsPlaying,
-      silence,
     ],
   );
 
@@ -914,6 +892,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const handleNetworkDown = useCallback(() => {
     networkDownRef.current = true;
     connectionLostRef.current = true;
+    // Already while the downloaded audio plays, so there is never a silence
+    // in which a phone could pause the page.
+    if (liveRef.current && isPlayingRef.current) startKeepAlive();
     if (reconnectRef.current) cueOutage();
     else if (silentSinceRef.current !== null) {
       // The downloaded audio has run out: don't wait for the stall timer.
@@ -951,6 +932,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     }
     if (!liveRef.current) return;
     connectionLostRef.current = true;
+    if (silentSinceRef.current === null) stopKeepAlive();
     if (hlsRef.current) {
       // Fetch the next segments now, not after hls.js's pause between
       // retries: often in time to play on without a gap.
@@ -984,29 +966,34 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       if (type === "none") handleNetworkDown();
       else handleNewNetwork();
     };
-    // A phone can pause the page while locked: catch up when it is opened.
-    const onVisible = () => {
-      if (document.visibilityState !== "visible" || !reconnectRef.current) {
-        return;
-      }
+    const catchUp = () => {
+      if (!reconnectRef.current) return;
       if (Date.now() - lastTryAtRef.current >= SAME_SIGNAL_MS) retryNow();
       networkCheckRef.current?.restart();
+    };
+    // If a phone did pause the page: catch up when it runs again ("resume",
+    // possibly still in the background) or is opened.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") catchUp();
     };
     window.addEventListener("offline", handleNetworkDown);
     window.addEventListener("online", handleNewNetwork);
     connection?.addEventListener?.("change", onConnectionChange);
     document.addEventListener("visibilitychange", onVisible);
+    document.addEventListener("resume", catchUp);
     return () => {
       window.removeEventListener("offline", handleNetworkDown);
       window.removeEventListener("online", handleNewNetwork);
       connection?.removeEventListener?.("change", onConnectionChange);
       document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("resume", catchUp);
     };
   }, [handleNetworkDown, handleNewNetwork, retryNow]);
 
   const startStation = useCallback(
     (station: Station, queue?: Station[], source?: string) => {
       unlockCues();
+      unlockKeepAlive();
       cuedRef.current = false;
       setIsCued(false);
       if (queue && queue.length > 0) {
@@ -1093,7 +1080,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const setShuffle = useCallback((value: boolean) => {
     shuffleRef.current = value;
     setShuffleState(value);
-    if (!value) shuffleHistoryRef.current = [];
+    if (!value) {
+      shuffleHistoryRef.current = [];
+      shuffleForwardRef.current = [];
+    }
   }, []);
 
   /** Remembers the current station, so "previous" can go back to it. */
@@ -1110,6 +1100,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       // The listener chose a station: next/previous follow its list again,
       // unless they turned shuffle on themselves.
       if (shuffleRef.current && autoShuffleRef.current) setShuffle(false);
+      shuffleForwardRef.current = [];
       randomRef.current = null;
       startStation(station, queue, source);
     },
@@ -1133,6 +1124,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         setShuffle(true);
       }
       rememberForPrevious();
+      shuffleForwardRef.current = [];
       randomRef.current = { pool, tried: new Set() };
       if (!startRandom()) {
         randomRef.current = null;
@@ -1164,16 +1156,19 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       playRandom(queueRef.current);
       return;
     }
+    const current = currentStationRef.current;
     void fetch(`/api/stations?limit=${CATALOGUE_LIMIT}`)
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { stations?: unknown } | null) => {
         const list = Array.isArray(data?.stations) ? data.stations : [];
-        playRandom(list.filter(isStationLike).map(toStation));
+        // The listener may have started a station meanwhile.
+        if (currentStationRef.current !== current) return;
+        const stations = list.filter(isStationLike).map(toStation);
+        if (stations.some(isDefinitelyTamil)) playRandom(stations);
+        else notify({ message: SURPRISE_FAILED });
       })
-      .catch(() => {
-        // Offline: nothing to pick from.
-      });
-  }, [playRandom]);
+      .catch(() => notify({ message: SURPRISE_FAILED }));
+  }, [notify, playRandom]);
 
   const toggleShuffle = useCallback(() => {
     if (shuffleRef.current) {
@@ -1206,7 +1201,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const togglePlay = useCallback(() => {
     const station = currentStationRef.current;
-    if (!station) return;
+    if (!station) {
+      surprise();
+      return;
+    }
     randomRef.current = null;
 
     if (cuedRef.current) {
@@ -1226,21 +1224,46 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       beginPendingPlay(station, "retry");
     }
     unlockCues();
+    unlockKeepAlive();
     setIsPlaying(true);
     setErrorMessage(null);
     setErrorStreamUrl(null);
     // Reload so a live stream resumes at "now", not where it was paused.
     void loadStream(station, attemptRef.current);
-  }, [beginPendingPlay, loadStream, setIsPlaying, startStation, stopPlayback]);
+  }, [
+    beginPendingPlay,
+    loadStream,
+    setIsPlaying,
+    startStation,
+    stopPlayback,
+    surprise,
+  ]);
 
   const step = useCallback(
     (direction: 1 | -1) => {
       if (shuffleRef.current) {
+        const current = currentStationRef.current;
         if (direction === -1) {
+          const canGoBack =
+            shuffleHistoryRef.current.length > 0 || queueRef.current.length > 1;
+          if (current && canGoBack) {
+            shuffleForwardRef.current = [
+              ...shuffleForwardRef.current,
+              current,
+            ].slice(-SHUFFLE_HISTORY_LIMIT);
+          }
           const previous = shuffleHistoryRef.current.pop();
           if (previous) {
             randomRef.current = null;
             startStation(previous);
+            return;
+          }
+        } else {
+          const next = shuffleForwardRef.current.pop();
+          if (next) {
+            rememberForPrevious();
+            randomRef.current = null;
+            startStation(next);
             return;
           }
         }
@@ -1369,8 +1392,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         if (target instanceof HTMLElement && target !== document.body) {
           target.blur();
         }
-        if (currentStationRef.current) togglePlay();
-        else surprise();
+        togglePlay();
         return;
       }
       if (event.shiftKey) return;
@@ -1481,12 +1503,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         tries: reconnect.tries,
       });
     }
-    if (outageCueRef.current) {
-      if (audioRef.current?.remote?.state !== "connected") {
-        void playCue("in", volumeRef.current);
-      }
-      fadeIn();
-    }
     clearReconnect();
     networkDownRef.current = false;
     connectionLostRef.current = false;
@@ -1511,7 +1527,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       reportedRef.current.add(station.stationuuid);
       void reportStationPlay(station.stationuuid);
     }
-  }, [clearConnectTimer, clearReconnect, clearStallTimer, fadeIn, setIsPlaying]);
+  }, [clearConnectTimer, clearReconnect, clearStallTimer, setIsPlaying]);
 
   const handlePause = useCallback(() => {
     // Switching streams fires "pause"; only a real pause (for example from
@@ -1523,6 +1539,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     // A stall no longer matters once paused.
     clearStallTimer();
     networkCheckRef.current?.stop();
+    stopKeepAlive();
     silentSinceRef.current = null;
     setIsPlaying(false);
     setIsBuffering(false);
@@ -1552,6 +1569,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       return;
     }
     silentSinceRef.current = Date.now();
+    startKeepAlive();
     const session = sessionRef.current;
     if (
       networkDownRef.current ||
@@ -1576,9 +1594,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       destroyHls();
       clearConnectTimer();
       stopCue();
-      endFade();
+      stopKeepAlive();
     },
-    [destroyHls, clearConnectTimer, endFade],
+    [destroyHls, clearConnectTimer],
   );
 
   const canSkip =

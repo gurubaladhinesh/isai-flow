@@ -176,6 +176,11 @@ export function PlayerBar() {
   const displayName = currentStation
     ? getStationDisplayName(currentStation.name)
     : null;
+  const playLabel = !currentStation
+    ? "Play a surprise station"
+    : isPlaying
+      ? "Pause"
+      : "Play";
   const favorited = currentStation
     ? isFavorite(currentStation.stationuuid)
     : false;
@@ -298,10 +303,9 @@ export function PlayerBar() {
           <button
             type="button"
             onClick={togglePlay}
-            disabled={!currentStation}
-            className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:scale-105 enabled:hover:bg-[var(--accent-bright)] disabled:cursor-not-allowed disabled:opacity-25"
-            aria-label={isPlaying ? "Pause" : "Play"}
-            title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:scale-105 hover:bg-[var(--accent-bright)]"
+            aria-label={playLabel}
+            title={`${playLabel} (Space)`}
           >
             {isPlaying ? (
               <Pause className="h-5 w-5 fill-current" />
@@ -334,7 +338,7 @@ export function PlayerBar() {
             aria-pressed={favorited}
             className={`flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-25 ${
               favorited
-                ? "text-[var(--warm)]"
+                ? "text-[var(--favorite)]"
                 : "text-[var(--muted)] hover:text-[var(--text)]"
             }`}
             aria-label={

@@ -1,19 +1,19 @@
-/** Length of the tones, and of the station's own fade-in after an outage. */
-export const CUE_MS = 1_000;
-
-// Loudest point of a tone at full volume: soft next to a station.
+// Loudest point of the tone at full volume: soft next to a station.
 const PEAK_GAIN = 0.2;
 const MAX_WAIT_MS = 700;
-const LOW_HZ = 330;
-const HIGH_HZ = 660;
+/** Two soft falling notes, about half a second in all. */
+const NOTES = [
+  { hz: 587, at: 0, seconds: 0.25 },
+  { hz: 392, at: 0.16, seconds: 0.4 },
+];
 
 let context: AudioContext | null = null;
 let unlocked = false;
-let playing: OscillatorNode | null = null;
+let playing: GainNode | null = null;
 
 /**
  * Browsers only allow sound that begins with a tap, so this is called when
- * the listener starts a station; the tones can then play later on their own.
+ * the listener starts a station; the tone can then play later on its own.
  */
 export function unlockCues() {
   if (unlocked || typeof AudioContext === "undefined") return;
@@ -28,68 +28,66 @@ export function unlockCues() {
       })
       .catch(() => {});
   } catch {
-    // No tones on this browser.
+    // No tone on this browser.
   }
 }
 
-/** Stops a tone that is playing, e.g. because the listener paused. */
+/** Stops the tone if it is playing, e.g. because the listener paused. */
 export function stopCue() {
-  const tone = playing;
+  playing?.disconnect();
   playing = null;
-  try {
-    tone?.stop();
-  } catch {
-    // Already stopped.
-  }
 }
 
 /**
- * Plays a one-second tone made on the device, so it needs no internet:
- * "out" falls and fades away, "in" rises and swells.
+ * Tells the listener that the internet dropped. The tone is made on the
+ * device, so it needs no internet itself.
  */
-export async function playCue(kind: "out" | "in", volume: number) {
+export async function playOutageCue(volume: number) {
   const audio = context;
   if (!audio || volume <= 0) return;
   stopCue();
   try {
-    const tone = audio.createOscillator();
-    const gain = audio.createGain();
-    playing = tone;
-    tone.connect(gain).connect(audio.destination);
-    tone.onended = () => {
-      gain.disconnect();
-      if (playing !== null && playing !== tone) return;
-      playing = null;
-      void audio.suspend().catch(() => {});
-    };
+    const output = audio.createGain();
+    playing = output;
+    output.gain.value = PEAK_GAIN * Math.min(1, volume);
+    output.connect(audio.destination);
+
     const askedAt = Date.now();
     await audio.resume();
     // Stopped while the sound system was waking up, or it took so long (a
     // locked phone can refuse until the next tap) that the moment is gone.
-    if (playing !== tone) return;
+    if (playing !== output) return;
     if (Date.now() - askedAt > MAX_WAIT_MS) {
-      playing = null;
+      stopCue();
       void audio.suspend().catch(() => {});
       return;
     }
 
-    const start = audio.currentTime;
-    const end = start + CUE_MS / 1_000;
-    const peak = PEAK_GAIN * Math.min(1, volume);
-    const falling = kind === "out";
-    tone.type = "sine";
-    tone.frequency.setValueAtTime(falling ? HIGH_HZ : LOW_HZ, start);
-    tone.frequency.exponentialRampToValueAtTime(
-      falling ? LOW_HZ : HIGH_HZ,
-      end,
-    );
-    // Short ramps at both ends, so the tone never clicks.
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(peak, falling ? start + 0.05 : end - 0.25);
-    gain.gain.linearRampToValueAtTime(0, end);
-    tone.start(start);
-    tone.stop(end);
+    let last: OscillatorNode | null = null;
+    for (const note of NOTES) {
+      const start = audio.currentTime + note.at;
+      const end = start + note.seconds;
+      const tone = audio.createOscillator();
+      const gain = audio.createGain();
+      tone.type = "sine";
+      tone.frequency.value = note.hz;
+      // Short ramps at both ends, so the notes never click.
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(1, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, end);
+      tone.connect(gain).connect(output);
+      tone.start(start);
+      tone.stop(end);
+      last = tone;
+    }
+    if (!last) return;
+    last.onended = () => {
+      // Another tone, or none, may be playing by now.
+      if (playing !== null && playing !== output) return;
+      stopCue();
+      void audio.suspend().catch(() => {});
+    };
   } catch {
-    playing = null;
+    stopCue();
   }
 }
