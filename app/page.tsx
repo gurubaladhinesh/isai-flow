@@ -15,7 +15,9 @@ export default async function HomePage() {
   });
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-6 sm:gap-8">
+    // Phones: spacing here and in RightNow is tight so that the genre chips
+    // show above the player without scrolling (390 x 664 with browser bars).
+    <div className="flex h-full flex-1 flex-col gap-4 sm:gap-8">
       <RightNow stations={stations} />
 
       <section className="flex-1 pb-6">

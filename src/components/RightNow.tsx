@@ -122,22 +122,22 @@ export function RightNow({ stations }: { stations: Station[] }) {
 
   return (
     <header
-      className="rounded-3xl px-5 pb-2 pt-4 transition-colors duration-300 sm:px-8 sm:pb-5 sm:pt-7"
+      className="rounded-3xl px-5 pb-1 pt-3 transition-colors duration-300 sm:px-8 sm:pb-5 sm:pt-7"
       style={{ background, color: foreground }}
     >
-      <div className="flex flex-col gap-3 sm:gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+      <div className="flex flex-col gap-2 sm:gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
         <div className="min-w-0 flex-1">
-          <h1 className="text-sm font-medium sm:text-base">
+          <h1 className="sr-only sm:not-sr-only sm:text-base sm:font-medium">
             Live Tamil radio, tuned for listening
           </h1>
-          <p className="mt-1 flex min-h-[2.1em] max-w-3xl items-end text-balance font-display text-2xl font-semibold leading-[1.05] tracking-tight sm:mt-2 sm:text-5xl xl:text-6xl">
+          <p className="flex min-h-[2.1em] max-w-3xl items-end text-balance font-display text-2xl font-semibold leading-[1.05] tracking-tight sm:mt-2 sm:text-5xl xl:text-6xl">
             {part?.title ?? "Film hits, bakthi, Carnatic and FM"}
           </p>
         </div>
         <SkyArc part={part} minutes={skyMinutes} />
       </div>
 
-      <div className="mt-3 sm:mt-5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+      <div className="mt-2 sm:mt-5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
         <div
           ref={timesRef}
           role="group"
@@ -177,7 +177,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
           // Phones show three stations at a time, one below the other, with
           // the next three peeking in from the edge. Those fill the width, so
           // the first ones' play icons don't end up beside their names.
-          className={`mt-2 grid snap-x snap-mandatory scroll-px-5 grid-flow-col grid-rows-[repeat(3,auto)] gap-x-6 pb-1 sm:mt-5 sm:grid-flow-row sm:grid-cols-2 sm:grid-rows-none sm:gap-x-8 sm:pb-0 xl:grid-cols-3 ${
+          className={`mt-1 grid snap-x snap-mandatory scroll-px-5 grid-flow-col grid-rows-[repeat(3,auto)] gap-x-6 pb-1 sm:mt-5 sm:grid-flow-row sm:grid-cols-2 sm:grid-rows-none sm:gap-x-8 sm:pb-0 xl:grid-cols-3 ${
             picks.length > 3 ? "grid-cols-[88%_100%]" : "grid-cols-[100%]"
           } ${SWIPE_ROW}`}
         >
@@ -201,7 +201,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
                       : playStation(station, picks, "right_now")
                   }
                   aria-label={`${active ? "Pause" : "Play"} ${name}`}
-                  className="flex min-h-12 w-full items-center gap-4 py-1.5 text-left focus-visible:outline-current sm:min-h-16 sm:py-2.5"
+                  className="flex min-h-11 w-full items-center gap-4 py-1 text-left focus-visible:outline-current sm:min-h-16 sm:py-2.5"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-1 font-display text-sm font-semibold leading-tight [overflow-wrap:anywhere] sm:line-clamp-2 sm:text-xl">
