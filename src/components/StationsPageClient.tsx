@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { Gauge, Search, Shuffle, X } from "lucide-react";
+import { ChevronDown, Gauge, Search, Shuffle, X } from "lucide-react";
 import {
   getCountryLabel,
   isDefinitelyTamil,
@@ -45,6 +45,9 @@ interface StationsPageClientProps {
 }
 
 const MAX_COUNTRY_CHIPS = 6;
+/** Chips stretch on phones, so that each line of them is filled. */
+const CHIP =
+  "min-h-8 grow rounded-full border px-[9px] py-1 text-xs font-medium transition sm:min-h-0 sm:shrink-0 sm:grow-0 sm:px-3 sm:py-1.5";
 
 function readNoLowDataState() {
   return "" as const;
@@ -85,6 +88,9 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [filterId, setFilterId] = useState<string | null>(null);
+  /** Phones only: whether the chips behind "More" are shown. */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ query, filterId });
   const { playRandom, setSurprisePool } = usePlayer();
@@ -294,13 +300,24 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
     setQuery(value);
   };
 
+  const closeMore = () => {
+    if (!moreOpen) return;
+    setMoreOpen(false);
+    // A chip pressed in the list is hidden now, so keep the keyboard's place.
+    if (document.activeElement?.closest("#more-filters")) {
+      moreButtonRef.current?.focus({ preventScroll: true });
+    }
+  };
+
   const handleFilter = (id: string | null) => {
     setFilterId((current) => (current === id ? null : id));
+    closeMore();
     scrollToCatalog();
   };
 
   const handleLowData = () => {
     saveLowDataChoice(!lowData);
+    closeMore();
     scrollToCatalog();
   };
 
@@ -325,18 +342,79 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
     : activeFilter?.label ?? (lowData ? "Low data stations" : "Stations");
 
   const chipClass = (active: boolean) =>
-    `shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+    `${CHIP} ${
       active
         ? "border-[var(--accent)]/60 bg-[var(--accent)]/20 text-[var(--accent-bright)]"
         : "border-[var(--border)] bg-ink/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
     }`;
+  const lowDataClass = (active: boolean) =>
+    `${CHIP} ${
+      active
+        ? "border-[var(--warm)]/60 bg-[var(--warm-soft)] text-[var(--warm)]"
+        : "border-[var(--border)] bg-ink/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
+    }`;
+
+  // Phones show every genre on two lines and keep the rest behind "More",
+  // which takes the name of whatever is chosen there.
+  const genreFilters = filterOptions.filter((option) => option.color);
+  const moreFilters = filterOptions.filter((option) => !option.color);
+  const hiddenFilter = moreFilters.find((option) => option === activeFilter);
+  const hiddenLabel = [hiddenFilter?.label, lowData ? "Low data" : null]
+    .filter(Boolean)
+    .join(" · ");
+
+  const renderFilter = (option: FilterOption) => {
+    const active = option.id === activeFilter?.id;
+    return (
+      <button
+        key={option.id}
+        type="button"
+        onClick={() => handleFilter(option.id)}
+        className={chipClass(active)}
+        style={
+          option.color
+            ? active
+              ? {
+                  background: option.color,
+                  borderColor: option.color,
+                  color: "#fff",
+                }
+              : { background: option.tint, color: option.color }
+            : undefined
+        }
+        aria-pressed={active}
+      >
+        {option.label}
+        <span
+          className={`ml-1 opacity-80 ${option.color ? "hidden sm:inline" : ""}`}
+        >
+          {option.count}
+        </span>
+      </button>
+    );
+  };
+
+  const lowDataButton =
+    lowDataCount > 0 ? (
+      <button
+        type="button"
+        onClick={handleLowData}
+        className={`${lowDataClass(lowData)} inline-flex items-center justify-center gap-1`}
+        aria-pressed={lowData}
+        title={`Only stations at ${LOW_DATA_MAX_KBPS} kbps or less (~29 MB/hr at most), to save mobile data`}
+      >
+        <Gauge className="h-3.5 w-3.5" />
+        Low data
+        <span className="ml-0.5 opacity-60">{lowDataCount}</span>
+      </button>
+    ) : null;
 
   return (
     <div
       ref={catalogRef}
       className="flex h-full min-w-0 flex-1 flex-col gap-6 sm:gap-8"
     >
-      <div className="min-w-0 space-y-3">
+      <div className="min-w-0 space-y-2 sm:space-y-3">
         <div className="flex gap-2">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
@@ -355,7 +433,7 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
                 }
               }}
               placeholder="Search stations, cities, or tags…"
-              className="min-h-12 w-full rounded-2xl border border-[var(--border)] bg-ink/[0.04] py-3 pl-10 pr-11 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--accent)]/60 focus:bg-ink/[0.06]"
+              className="min-h-11 w-full rounded-2xl border border-[var(--border)] bg-ink/[0.04] py-2.5 pl-10 pr-11 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--muted)] focus:border-[var(--accent)]/60 focus:bg-ink/[0.06] sm:min-h-12 sm:py-3"
               aria-label="Search stations"
             />
             {query ? (
@@ -380,7 +458,7 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
             type="button"
             onClick={handleSurprise}
             disabled={stations.length === 0}
-            className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-2xl border border-[var(--warm)]/40 bg-[var(--warm-soft)] px-3.5 text-sm font-medium text-[var(--warm)] transition hover:bg-[var(--warm)]/25 disabled:opacity-40 sm:px-4"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border border-[var(--warm)]/40 bg-[var(--warm-soft)] px-3.5 text-sm font-medium text-[var(--warm)] transition hover:bg-[var(--warm)]/25 disabled:opacity-40 sm:min-h-12 sm:px-4"
             aria-label="Surprise me: play a random Tamil station"
             title="Play a random Tamil station (S)"
           >
@@ -393,32 +471,16 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
           <div
             role="group"
             aria-label="Filter stations"
-            // Phones swipe the row sideways; on wider screens a mouse can't
-            // scroll a hidden-scrollbar row, so the chips wrap instead.
-            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible"
+            className="flex flex-wrap gap-1.5 sm:-mx-1 sm:gap-2 sm:px-1 sm:pb-1"
           >
-            {lowDataCount > 0 ? (
-              <>
-                <button
-                  type="button"
-                  onClick={handleLowData}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                    lowData
-                      ? "border-[var(--warm)]/60 bg-[var(--warm-soft)] text-[var(--warm)]"
-                      : "border-[var(--border)] bg-ink/[0.04] text-[var(--muted)] hover:text-[var(--text)]"
-                  }`}
-                  aria-pressed={lowData}
-                  title={`Only stations at ${LOW_DATA_MAX_KBPS} kbps or less (~29 MB/hr at most), to save mobile data`}
-                >
-                  <Gauge className="h-3.5 w-3.5" />
-                  Low data
-                  <span className="ml-0.5 opacity-60">{lowDataCount}</span>
-                </button>
+            {lowDataButton ? (
+              <div className="hidden gap-2 sm:flex">
+                {lowDataButton}
                 <span
                   className="my-1 w-px shrink-0 bg-[var(--border)]"
                   aria-hidden
                 />
-              </>
+              </div>
             ) : null}
             <button
               type="button"
@@ -428,29 +490,40 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
             >
               All
             </button>
-            {filterOptions.map((option) => (
+            {genreFilters.map((option) => renderFilter(option))}
+            {moreFilters.length > 0 || lowDataButton ? (
               <button
-                key={option.id}
+                ref={moreButtonRef}
                 type="button"
-                onClick={() => handleFilter(option.id)}
-                className={chipClass(option.id === activeFilter?.id)}
-                style={
-                  option.color
-                    ? option.id === activeFilter?.id
-                      ? {
-                          background: option.color,
-                          borderColor: option.color,
-                          color: "#fff",
-                        }
-                      : { background: option.tint, color: option.color }
-                    : undefined
+                onClick={() => setMoreOpen((open) => !open)}
+                className={`${
+                  lowData && !hiddenFilter
+                    ? lowDataClass(true)
+                    : chipClass(Boolean(hiddenFilter))
+                } inline-flex min-w-0 items-center justify-center gap-1 sm:hidden`}
+                aria-expanded={moreOpen}
+                aria-controls="more-filters"
+                aria-label={
+                  hiddenLabel ? `More filters: ${hiddenLabel}` : "More filters"
                 }
-                aria-pressed={option.id === activeFilter?.id}
               >
-                {option.label}
-                <span className="ml-1 opacity-80">{option.count}</span>
+                <span className="truncate">{hiddenLabel || "More"}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${moreOpen ? "rotate-180" : ""}`}
+                  aria-hidden
+                />
               </button>
-            ))}
+            ) : null}
+            {/* On wider screens these chips simply follow the genres. */}
+            <div
+              id="more-filters"
+              className={`${moreOpen ? "flex" : "hidden"} w-full flex-wrap gap-1.5 border-t border-[var(--border)] pt-2 sm:contents [&_button]:grow-0`}
+            >
+              {lowDataButton ? (
+                <div className="flex sm:hidden">{lowDataButton}</div>
+              ) : null}
+              {moreFilters.map((option) => renderFilter(option))}
+            </div>
           </div>
         ) : null}
 
