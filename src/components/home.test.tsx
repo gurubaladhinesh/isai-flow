@@ -15,14 +15,12 @@ vi.mock("@/src/context/PlayerContext", () => ({
 }));
 
 const playStation = vi.fn();
-const playSuggested = vi.fn();
 const togglePlay = vi.fn();
 const toggleFavorite = vi.fn();
 
 function setPlayer(currentStation: Station | null, isPlaying = false, isCued = false) {
   player.current = {
     playStation,
-    playSuggested,
     togglePlay,
     toggleFavorite,
     currentStation,
@@ -106,11 +104,29 @@ describe("RightNow", () => {
     vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
     render(<RightNow stations={stations} />);
     fireEvent.click(screen.getByRole("button", { name: "Play Vijay FM" }));
-    expect(playSuggested).toHaveBeenCalledWith(
+    expect(playStation).toHaveBeenCalledWith(
       vijay,
       [bakthi, vijay, retro],
       "right_now",
     );
+  });
+
+  it("moves the sun with the clock", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 5, 16, 0));
+    const { container } = render(<RightNow stations={stations} />);
+    const sun = () => {
+      const place = container
+        .querySelector("[data-sky-light]")!
+        .getAttribute("transform")!;
+      return place.match(/[\d.]+/g)!.map(Number);
+    };
+    for (let hour = 17; hour < 20; hour += 1) {
+      const [x, y] = sun();
+      act(() => vi.advanceTimersByTime(60 * 60_000));
+      expect(sun()[0]).toBeGreaterThan(x);
+      expect(sun()[1]).toBeGreaterThan(y);
+    }
   });
 
   it("stops suggesting a station that fails, for half an hour", () => {

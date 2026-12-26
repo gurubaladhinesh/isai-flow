@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DAY_PARTS, getDayPartId, pickStations } from "@/src/lib/day-parts";
+import {
+  DAY_PARTS,
+  getDayPartId,
+  getMiddleMinutes,
+  getSkyProgress,
+  pickStations,
+} from "@/src/lib/day-parts";
 import { GENRES } from "@/src/lib/categories";
 import { makeStation } from "@/src/test/stations";
 
@@ -21,6 +27,29 @@ describe("getDayPartId", () => {
     [23, "night"],
   ])("puts hour %i in the %s", (hour, id) => {
     expect(getDayPartId(hour)).toBe(id);
+  });
+});
+
+describe("getSkyProgress", () => {
+  it.each([
+    [4, 0],
+    [12, 0.5],
+    [16, 0.75],
+    [18, 0.875],
+    [20, 1],
+  ])("puts the sun at hour %i at %f of the arc", (hour, progress) => {
+    expect(getSkyProgress(hour * 60, false)).toBe(progress);
+  });
+
+  it("carries the moon past midnight", () => {
+    expect(getSkyProgress(20 * 60, true)).toBe(0);
+    expect(getSkyProgress(0, true)).toBe(0.5);
+    expect(getSkyProgress(4 * 60, true)).toBe(1);
+  });
+
+  it("finds the middle of a part, also over midnight", () => {
+    expect(getMiddleMinutes(part("evening"))).toBe(18 * 60);
+    expect(getMiddleMinutes(part("night"))).toBe(0);
   });
 });
 

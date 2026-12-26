@@ -73,15 +73,6 @@ interface PlayerContextValue {
    */
   playStation: (station: Station, queue?: Station[], source?: string) => void;
   /**
-   * Plays a station the page suggested. If it fails, the next ones in
-   * `suggestions` are tried, as the listener had no particular one in mind.
-   */
-  playSuggested: (
-    station: Station,
-    suggestions: Station[],
-    source: string,
-  ) => void;
-  /**
    * Shows `station` in the player bar without playing it, so the bar's
    * play button starts it. Does nothing once a station has been started.
    */
@@ -133,13 +124,13 @@ const RECENT_LIMIT = 10;
 const FAVORITES_LIMIT = 100;
 const DEFAULT_VOLUME = 0.8;
 /** A stream that has not started by then is treated as failed. */
-const CONNECT_TIMEOUT_MS = 20_000;
-// Surprises and suggestions give up sooner: any other one will do.
-const RANDOM_CONNECT_TIMEOUT_MS = 8_000;
+const CONNECT_TIMEOUT_MS = 5_000;
+// The same station's second try waits longer, as some are slow to start.
+const RETRY_CONNECT_TIMEOUT_MS = 15_000;
 // A stream that refuses a connection often accepts the next one, so each
-// link is tried a second time after this pause (unless one timed out).
+// link is tried a second time after this pause (at once if one timed out).
 const RETRY_DELAY_MS = 1_500;
-// How many surprises or suggestions are tried before showing an error.
+// How many random stations "Surprise me" tries before showing an error.
 const RANDOM_TRIES = 3;
 // How many stations shuffle remembers for the previous button.
 const SHUFFLE_HISTORY_LIMIT = 50;
@@ -307,13 +298,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const sessionRef = useRef(0);
   const failedSessionRef = useRef(-1);
   const timedOutRef = useRef(false);
-  // Set while a surprise or suggestion is starting: failures move on to
-  // another one, at random or (`source` set) the next suggestion in order.
-  const randomRef = useRef<{
-    pool: Station[];
-    tried: Set<string>;
-    source?: string;
-  } | null>(null);
+  // Set while a random pick is starting: failures move on to another one.
+  const randomRef = useRef<{ pool: Station[]; tried: Set<string> } | null>(
+    null,
+  );
   const startRandomRef = useRef<() => boolean>(() => false);
   const attemptRef = useRef(0);
   const ignorePauseRef = useRef(false);
@@ -674,6 +662,18 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     setIsPlaying,
   ]);
 
+  /**
+   * Whether a station that stayed silent gets a second round. A random pick
+   * moves on instead, and an http-only station on a secure page rarely has
+   * a working https twin to wait for.
+   */
+  const canRetryTimeout = useCallback(
+    (station: Station) =>
+      !randomRef.current &&
+      !(isInsecureOnly(station) && window.location.protocol === "https:"),
+    [],
+  );
+
   const handleStreamFailure = useCallback(
     (session: number, reason: string) => {
       if (session !== sessionRef.current) return;
@@ -697,6 +697,16 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         station,
         window.location.protocol === "https:",
       ).length;
+      const retries = !timedOutRef.current || canRetryTimeout(station);
+      if (
+        !randomRef.current &&
+        retries &&
+        (next === linkCount || (next < linkCount && reason === "timeout"))
+      ) {
+        notify({
+          message: `${getStationDisplayName(station.name)} isn’t responding. Trying again…`,
+        });
+      }
       if (next === linkCount && !timedOutRef.current) {
         // Every link failed fast: wait a moment, then try them once more.
         clearConnectTimer();
@@ -710,7 +720,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       }
       loadStreamRef.current(station, next);
     },
-    [clearConnectTimer, scheduleReconnect],
+    [canRetryTimeout, clearConnectTimer, notify, scheduleReconnect],
   );
 
   const loadStream = useCallback(
@@ -729,7 +739,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         station,
         window.location.protocol === "https:",
       );
-      const maxAttempts = candidates.length * (timedOutRef.current ? 1 : 2);
+      const maxAttempts = candidates.length *
+        (timedOutRef.current && !canRetryTimeout(station) ? 1 : 2);
       const src =
         attempt < maxAttempts
           ? candidates[attempt % candidates.length]
@@ -741,7 +752,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         );
         // Offline, the station isn't to blame.
         if (navigator.onLine !== false) markStationFailed(station.stationuuid);
-        // Every stream URL failed. A surprise or suggestion moves on instead.
+        // Every stream URL failed. A random pick quietly moves on instead.
         if (randomRef.current) {
           if (startRandomRef.current()) return;
           // Several in a row: more likely the connection than the stations.
@@ -775,16 +786,13 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       // Some servers accept the connection but never send audio.
       connectTimerRef.current = window.setTimeout(
         () => handleStreamFailure(session, "timeout"),
-        // An http-only station on a secure page rarely has an https twin, so
-        // its https try gets the short timeout instead of a 20-second wait.
         reconnectRef.current
           ? reconnectRef.current.tries > 0 &&
             reconnectRef.current.tries % 3 === 0
             ? RECONNECT_SLOW_CONNECT_TIMEOUT_MS
             : RECONNECT_CONNECT_TIMEOUT_MS
-          : randomRef.current ||
-              (isInsecureOnly(station) && window.location.protocol === "https:")
-            ? RANDOM_CONNECT_TIMEOUT_MS
+          : attempt >= candidates.length && canRetryTimeout(station)
+            ? RETRY_CONNECT_TIMEOUT_MS
             : CONNECT_TIMEOUT_MS,
       );
 
@@ -865,6 +873,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     },
     [
       abandonReconnect,
+      canRetryTimeout,
       clearConnectTimer,
       clearStallTimer,
       destroyHls,
@@ -1091,24 +1100,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     const playable = untried.filter((item) => !isInsecureOnly(item));
     const choices = playable.length > 0 ? playable : untried;
     if (choices.length === 0) return false;
-    let pick = choices[Math.floor(Math.random() * choices.length)];
-    if (random.source) {
-      const failed = currentStationRef.current;
-      const from = random.pool.findIndex(
-        (item) => item.stationuuid === failed?.stationuuid,
-      );
-      pick =
-        choices.find((item) => random.pool.indexOf(item) > from) ?? choices[0];
-      if (failed) {
-        notify({
-          message: `${getStationDisplayName(failed.name)} isn’t responding. Trying ${getStationDisplayName(pick.name)}.`,
-        });
-      }
-    }
+    const pick = choices[Math.floor(Math.random() * choices.length)];
     random.tried.add(pick.stationuuid);
-    startStation(pick, random.pool, random.source);
+    startStation(pick, random.pool);
     return true;
-  }, [notify, startStation]);
+  }, [startStation]);
 
   useEffect(() => {
     startRandomRef.current = startRandom;
@@ -1140,20 +1136,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       shuffleForwardRef.current = [];
       randomRef.current = null;
       startStation(station, queue, source);
-    },
-    [setShuffle, startStation],
-  );
-
-  const playSuggested = useCallback(
-    (station: Station, suggestions: Station[], source: string) => {
-      if (shuffleRef.current && autoShuffleRef.current) setShuffle(false);
-      shuffleForwardRef.current = [];
-      randomRef.current = {
-        pool: suggestions,
-        tried: new Set([station.stationuuid]),
-        source,
-      };
-      startStation(station, suggestions, source);
     },
     [setShuffle, startStation],
   );
@@ -1721,7 +1703,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       castAvailable,
       openCastPicker,
       playStation,
-      playSuggested,
       cueStation,
       isCued,
       playRandom,
@@ -1752,7 +1733,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       castAvailable,
       openCastPicker,
       playStation,
-      playSuggested,
       cueStation,
       isCued,
       playRandom,

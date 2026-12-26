@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Pause, Play } from "lucide-react";
+import { SkyArc } from "@/src/components/SkyArc";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { getPrimaryGenre } from "@/src/lib/categories";
 import {
@@ -12,6 +13,7 @@ import {
 import {
   DAY_PARTS,
   getDayPartId,
+  getMiddleMinutes,
   pickStations,
   type DayPartId,
 } from "@/src/lib/day-parts";
@@ -36,25 +38,34 @@ function subscribeClock(onChange: () => void): () => void {
   };
 }
 
-const readDayPartId = () => getDayPartId(new Date().getHours());
+/** Minutes since midnight on the listener's clock. */
+const readMinutes = () => {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+};
 // The page is built ahead of time, so the server can't know the listener's
 // clock: it sends the most played stations, and the browser takes over.
-const readNoDayPartId = () => null;
+const readNoMinutes = () => null;
 const readNoLowDataState = () => "" as const;
 const readNoFailedIds = () => "";
 
 /** The top of the home page: stations that suit the listener's time of day. */
 export function RightNow({ stations }: { stations: Station[] }) {
-  const { playSuggested, togglePlay, currentStation, isPlaying, isCued } =
+  const { playStation, togglePlay, currentStation, isPlaying, isCued } =
     usePlayer();
-  const clockPartId = useSyncExternalStore<DayPartId | null>(
+  const minutes = useSyncExternalStore<number | null>(
     subscribeClock,
-    readDayPartId,
-    readNoDayPartId,
+    readMinutes,
+    readNoMinutes,
   );
+  const clockPartId =
+    minutes === null ? null : getDayPartId(Math.floor(minutes / 60));
   const [chosenPartId, setChosenPartId] = useState<DayPartId | null>(null);
   const partId = chosenPartId ?? clockPartId;
   const part = DAY_PARTS.find((item) => item.id === partId) ?? null;
+  // The sun shows the real time; for another part of the day, its middle.
+  const skyMinutes =
+    part && partId !== clockPartId ? getMiddleMinutes(part) : minutes;
 
   const lowData = isLowDataOn(
     useSyncExternalStore(subscribeLowData, readLowDataState, readNoLowDataState),
@@ -93,23 +104,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
             {part?.title ?? "Film hits, bakthi, Carnatic and FM"}
           </p>
         </div>
-        <svg
-          aria-hidden
-          viewBox="0 -20 440 184"
-          className="h-28 w-full shrink-0 sm:h-36 lg:h-40 lg:w-96"
-        >
-          <path
-            d="M20 160A200 150 0 0 1 420 160"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeDasharray="3 8"
-          />
-          <path d="M0 160H440" stroke="currentColor" strokeWidth="2" />
-          {part ? (
-            <circle cx={part.sun.x} cy={part.sun.y} r="24" fill={part.sun.color} />
-          ) : null}
-        </svg>
+        <SkyArc part={part} minutes={skyMinutes} />
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -157,7 +152,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
                   onClick={() =>
                     isCurrent
                       ? togglePlay()
-                      : playSuggested(station, picks, "right_now")
+                      : playStation(station, picks, "right_now")
                   }
                   aria-label={`${active ? "Pause" : "Play"} ${name}`}
                   className="flex min-h-16 w-full items-center gap-4 py-2.5 text-left focus-visible:outline-current"

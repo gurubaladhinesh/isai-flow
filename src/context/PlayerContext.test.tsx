@@ -354,21 +354,40 @@ describe("when a stream fails", () => {
     ]);
   });
 
-  it("gives up on a silent link after 20 seconds without a second round", async () => {
-    setup();
+  it("retries a silent station after 5 seconds, says so, and stays on it", async () => {
+    const { audio } = setup();
+    const [a, b] = [makeStation(), makeStation()];
 
-    await play(twoLinkStation());
-    await advance(19_999);
+    await play(a, [a, b]);
+    await advance(4_999);
     expect(playedSources).toHaveLength(1);
+    expect(screen.queryByRole("status")).toBeNull();
 
     await advance(1);
-    expect(playedSources).toEqual([
-      "https://a.example/live",
-      "https://b.example/live",
-    ]);
+    expect(playedSources).toEqual([a.url_resolved, a.url_resolved]);
+    expect(screen.getByRole("status").textContent).toMatch(
+      /isn’t responding. Trying again/,
+    );
+    expect(player.errorMessage).toBeNull();
 
-    await advance(20_000);
+    // The second try waits longer, for a station that is slow to start.
+    await advance(14_000);
+    await fire(audio, "playing");
+    await advance(60_000);
     expect(playedSources).toHaveLength(2);
+    expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+    expect(player.isPlaying).toBe(true);
+  });
+
+  it("explains once every link stayed silent twice", async () => {
+    setup();
+    await play(twoLinkStation());
+    await advance(5_000 + 5_000 + 15_000 + 14_999);
+    expect(playedSources).toHaveLength(4);
+    expect(player.errorMessage).toBeNull();
+
+    await advance(1);
+    expect(playedSources).toHaveLength(4);
     expect(player.isPlaying).toBe(false);
     expect(player.errorMessage).toMatch(/isn’t responding/);
   });
@@ -651,7 +670,7 @@ describe("Surprise me", () => {
     expect(player.currentStation?.stationuuid).toBe(secure.stationuuid);
   });
 
-  it("moves on to another pick after 8 silent seconds", async () => {
+  it("moves on to another pick after 5 silent seconds", async () => {
     setup();
     const pool = [makeStation(), makeStation(), makeStation(), makeStation()];
 
@@ -659,7 +678,7 @@ describe("Surprise me", () => {
     await advance();
     const first = player.currentStation?.stationuuid;
 
-    await advance(8_000);
+    await advance(5_000);
     expect(player.currentStation?.stationuuid).not.toBe(first);
     expect(player.isPlaying).toBe(true);
   });
@@ -697,44 +716,8 @@ describe("Surprise me", () => {
   });
 });
 
-describe("suggested stations", () => {
-  const suggest = async (station: Station, list: Station[]) => {
-    act(() => player.playSuggested(station, list, "right_now"));
-    await advance();
-  };
-
-  it("moves on to the next suggestion after 8 silent seconds, and says so", async () => {
-    const { audio } = setup();
-    const [a, b, c] = [makeStation(), makeStation(), makeStation()];
-    await suggest(b, [a, b, c]);
-
-    await advance(8_000);
-    expect(player.currentStation?.stationuuid).toBe(c.stationuuid);
-    expect(screen.getByRole("status").textContent).toMatch(/isn’t responding/);
-    expect(readFailedIds()).toBe(b.stationuuid);
-
-    await fire(audio, "playing");
-    await advance(60_000);
-    expect(player.currentStation?.stationuuid).toBe(c.stationuuid);
-    expect(player.errorMessage).toBeNull();
-  });
-
-  it("wraps around, stops after three, and then blames none of them", async () => {
-    setup();
-    defaultOutcome = "NotSupportedError";
-    const list = Array.from({ length: 5 }, () => makeStation());
-    await suggest(list[4], list);
-    await advance(10_000);
-
-    expect([...new Set(playedSources)]).toEqual(
-      [list[4], list[0], list[1]].map((s) => s.url_resolved),
-    );
-    expect(player.isPlaying).toBe(false);
-    expect(player.errorMessage).not.toBeNull();
-    expect(readFailedIds()).toBe("");
-  });
-
-  it("stays on a station chosen by hand, but remembers that it failed", async () => {
+describe("stations that failed", () => {
+  it("are remembered, without moving on from the one that was chosen", async () => {
     setup();
     defaultOutcome = "NotSupportedError";
     const [a, b] = [makeStation(), makeStation()];
@@ -745,7 +728,7 @@ describe("suggested stations", () => {
     expect(readFailedIds()).toBe(a.stationuuid);
   });
 
-  it("forgets a failure once the station plays", async () => {
+  it("are forgotten once they play", async () => {
     const { audio } = setup();
     const a = makeStation();
     markStationFailed(a.stationuuid);
@@ -754,13 +737,13 @@ describe("suggested stations", () => {
     expect(readFailedIds()).toBe("");
   });
 
-  it("does not move on after the listener pauses", async () => {
+  it("are not blamed when three surprises in a row fail", async () => {
     setup();
-    const [a, b] = [makeStation(), makeStation()];
-    await suggest(a, [a, b]);
-    act(() => player.togglePlay());
-    await advance(60_000);
-    expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+    defaultOutcome = "NotSupportedError";
+    act(() => player.playRandom([makeStation(), makeStation(), makeStation()]));
+    await advance(10_000);
+    expect(player.errorMessage).not.toBeNull();
+    expect(readFailedIds()).toBe("");
   });
 });
 

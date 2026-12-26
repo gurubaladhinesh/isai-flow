@@ -14,8 +14,8 @@ export interface DayPart {
   genres: string[];
   background: string;
   foreground: string;
-  /** The sun (or moon), placed in the 440 x 180 sky drawing. */
-  sun: { color: string; x: number; y: number };
+  /** Colours of the sun (or moon), from its bright side to its edge. */
+  light: { center: string; edge: string };
 }
 
 export type DayPartId = DayPart["id"];
@@ -30,7 +30,7 @@ export const DAY_PARTS: DayPart[] = [
     genres: ["devotional", "carnatic"],
     background: "#f6d9c4",
     foreground: "#3b2116",
-    sun: { color: "#c9501c", x: 36, y: 135 },
+    light: { center: "#ffb15c", edge: "#d4501a" },
   },
   {
     id: "morning",
@@ -41,7 +41,7 @@ export const DAY_PARTS: DayPart[] = [
     genres: ["fm", "news"],
     background: "#cfe8f1",
     foreground: "#10303d",
-    sun: { color: "#d97a00", x: 108, y: 36 },
+    light: { center: "#ffd04a", edge: "#e07a00" },
   },
   {
     id: "afternoon",
@@ -52,7 +52,7 @@ export const DAY_PARTS: DayPart[] = [
     genres: ["film"],
     background: "#f7e39a",
     foreground: "#352a00",
-    sun: { color: "#c25a00", x: 220, y: 10 },
+    light: { center: "#ffb62e", edge: "#d65f00" },
   },
   {
     id: "evening",
@@ -63,7 +63,7 @@ export const DAY_PARTS: DayPart[] = [
     genres: ["fm", "film", "comedy"],
     background: "#a63d23",
     foreground: "#fff3ea",
-    sun: { color: "#ffc46b", x: 372, y: 66 },
+    light: { center: "#fff0a3", edge: "#ffab38" },
   },
   {
     id: "night",
@@ -74,7 +74,7 @@ export const DAY_PARTS: DayPart[] = [
     genres: ["retro", "carnatic"],
     background: "#17233f",
     foreground: "#eef2ff",
-    sun: { color: "#f3e9c6", x: 404, y: 135 },
+    light: { center: "#fffbe8", edge: "#d9cda3" },
   },
 ];
 
@@ -85,6 +85,29 @@ export function getDayPartId(hour: number): DayPartId {
     if (hour >= part.startHour) current = part.id;
   }
   return current;
+}
+
+const SUNRISE = 4 * 60;
+const SUNSET = 20 * 60;
+const DAY_MINUTES = 24 * 60;
+
+/**
+ * How far across the sky the sun (4 am to 8 pm) or the moon (8 pm to 4 am)
+ * is at a time of day, in minutes since midnight: 0 rising, 1 setting.
+ */
+export function getSkyProgress(minutes: number, isNight: boolean): number {
+  const start = isNight ? SUNSET : SUNRISE;
+  const length = isNight ? DAY_MINUTES - (SUNSET - SUNRISE) : SUNSET - SUNRISE;
+  const elapsed = (minutes - start + DAY_MINUTES) % DAY_MINUTES;
+  return Math.min(1, elapsed / length);
+}
+
+/** The middle of a part of the day, in minutes since midnight. */
+export function getMiddleMinutes(part: DayPart): number {
+  const next = DAY_PARTS[(DAY_PARTS.indexOf(part) + 1) % DAY_PARTS.length];
+  const start = part.startHour * 60;
+  const length = (next.startHour * 60 - start + DAY_MINUTES) % DAY_MINUTES;
+  return (start + length / 2) % DAY_MINUTES;
 }
 
 export const PICK_COUNT = 6;
