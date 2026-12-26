@@ -12,7 +12,7 @@ import { useSearchParams } from "next/navigation";
 import { Gauge, Search, Shuffle, X } from "lucide-react";
 import { isDefinitelyTamil, type Station } from "@/src/lib/station";
 import { StationGrid } from "@/src/components/StationGrid";
-import { readRecentStations, usePlayer } from "@/src/context/PlayerContext";
+import { usePlayer } from "@/src/context/PlayerContext";
 import { stationMatchesQuery } from "@/src/lib/station-search";
 import {
   GENRES,
@@ -43,10 +43,6 @@ interface StationsPageClientProps {
 const POPULAR_COUNT = 8;
 const REVEAL_ROOT_MARGIN = "0px 0px 150% 0px";
 const MAX_COUNTRY_CHIPS = 6;
-
-function subscribeNothing() {
-  return () => {};
-}
 
 function readNoLowDataState() {
   return "" as const;
@@ -88,22 +84,10 @@ export function StationsPageClient({
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [filterId, setFilterId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(pageSize);
-  // Recently played as it was when the page opened, so the list does not
-  // jump when you press play. The sidebar shows the live list. It is only
-  // shown after hydration because the server cannot read localStorage.
-  const isClient = useSyncExternalStore(
-    subscribeNothing,
-    () => true,
-    () => false,
-  );
-  const [recentAtOpen] = useState<Station[]>(() =>
-    typeof window === "undefined" ? [] : readRecentStations(),
-  );
-  const recentSnapshot = isClient ? recentAtOpen : [];
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ visibleCount, query, filterId });
-  const { favoriteStations, playRandom, setSurprisePool } = usePlayer();
+  const { playRandom, setSurprisePool } = usePlayer();
   // Low data: only stations at 64 kbps or less. Combines with the genre
   // chips and search; remembered, and on by default with Data Saver.
   const lowDataState = useSyncExternalStore(
@@ -491,28 +475,6 @@ export function StationsPageClient({
           </p>
         ) : null}
       </div>
-
-      {isBrowsing && favoriteStations.length > 0 ? (
-        <section className="space-y-3">
-          <SectionHeading
-            id="favorites"
-            title="Favorites"
-            description="Your saved Tamil stations, ready to resume."
-          />
-          <StationGrid stations={favoriteStations} priorityCount={4} />
-        </section>
-      ) : null}
-
-      {isBrowsing && recentSnapshot.length > 0 ? (
-        <section className="space-y-3">
-          <SectionHeading
-            id="recent"
-            title="Recently played"
-            description="Pick up where you left off."
-          />
-          <StationGrid stations={recentSnapshot} priorityCount={4} />
-        </section>
-      ) : null}
 
       {isBrowsing && popularStations.length > 0 ? (
         <section className="space-y-3">
