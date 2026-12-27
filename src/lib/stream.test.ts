@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { getStreamUrl } from "@/src/lib/playlist";
 import {
+  fixStreamUrl,
   formatDataPerHour,
   formatStreamCost,
   isLowDataStation,
@@ -51,6 +53,45 @@ describe("getStreamCandidates", () => {
       "https://a.example/live",
       "HTTP://a.example/live",
     ]);
+  });
+
+  it("asks a server's front page for its audio first", () => {
+    const station = makeStation({
+      url_resolved: "http://a.example:8006/",
+      url: "http://a.example:8006/",
+    });
+    expect(getStreamCandidates(station)).toEqual([
+      "https://a.example:8006/;",
+      "https://a.example:8006/",
+    ]);
+  });
+});
+
+describe("fixStreamUrl", () => {
+  it("adds ; to a link to a server's front page", () => {
+    expect(fixStreamUrl("https://a.example:8006/")).toBe(
+      "https://a.example:8006/;",
+    );
+    expect(fixStreamUrl("http://a.example:8006")).toBe(
+      "http://a.example:8006/;",
+    );
+  });
+
+  it("leaves every other link alone", () => {
+    for (const url of [
+      "",
+      "https://a.example/live",
+      "https://a.example:8006/;",
+      "https://a.example:8006/;stream.mp3",
+      "https://a.example/?mp=/live",
+    ]) {
+      expect(fixStreamUrl(url)).toBe(url);
+    }
+  });
+
+  it("is used for the link people copy and open", () => {
+    const station = makeStation({ url_resolved: "http://a.example:9038/" });
+    expect(getStreamUrl(station)).toBe("http://a.example:9038/;");
   });
 });
 

@@ -1,11 +1,12 @@
 import { getStationDisplayName, type Station } from "@/src/lib/station";
+import { fixStreamUrl } from "@/src/lib/stream";
 
 export const PLAYLIST_PATH = "/tamil-radio-stations.m3u";
 export const STREAM_LINKS_PATH = "/tamil-fm-radio-stream-links";
 
 /** The address a player should open for this station, if any. */
 export function getStreamUrl(station: Station): string {
-  return station.url_resolved || station.url;
+  return fixStreamUrl(station.url_resolved || station.url);
 }
 
 function clean(text: string) {

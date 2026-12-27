@@ -1,7 +1,19 @@
 import type { Station } from "@/src/lib/station";
 
 /**
+ * A link to the front page of a Shoutcast server ("https://host:8006/") gives
+ * browsers its status page; "/;" asks for the audio. Other links are returned
+ * unchanged.
+ */
+export function fixStreamUrl(url: string): string {
+  const frontPage = /^(https?:\/\/[^/?#]+)\/?$/i.exec(url.trim());
+  return frontPage ? `${frontPage[1]}/;` : url;
+}
+
+/**
  * Stream URLs to try, in order: the resolved URL, then the original.
+ * A front-page link is kept after its fixed version, as a server that isn't
+ * Shoutcast may play audio there.
  * On an https page a plain-http stream is blocked, so its https version is
  * tried instead (many hosts serve both); http itself is kept only for
  * local http pages.
@@ -12,13 +24,15 @@ export function getStreamCandidates(
 ): string[] {
   const candidates: string[] = [];
   for (const raw of [station.url_resolved, station.url]) {
-    const url = raw?.trim();
-    if (!url) continue;
-    if (/^http:\/\//i.test(url)) {
-      candidates.push(url.replace(/^http:/i, "https:"));
-      if (!pageIsSecure) candidates.push(url);
-    } else {
-      candidates.push(url);
+    const link = raw?.trim();
+    if (!link) continue;
+    for (const url of new Set([fixStreamUrl(link), link])) {
+      if (/^http:\/\//i.test(url)) {
+        candidates.push(url.replace(/^http:/i, "https:"));
+        if (!pageIsSecure) candidates.push(url);
+      } else {
+        candidates.push(url);
+      }
     }
   }
   return Array.from(new Set(candidates));
