@@ -108,6 +108,8 @@ export interface NoticeOptions {
 
 interface Notice extends NoticeOptions {
   id: number;
+  /** Says the station is slow to start: untrue once it plays or changes. */
+  slow?: boolean;
 }
 
 const SURPRISE_FAILED =
@@ -124,9 +126,14 @@ const RECENT_LIMIT = 10;
 const FAVORITES_LIMIT = 100;
 const DEFAULT_VOLUME = 0.8;
 /** A chosen station that has not started by then is treated as failed. */
-const CONNECT_TIMEOUT_MS = 5_000;
-// "Surprise me" waits as long for its first pick, then this much less for
-// each further one, so the search speeds up as it goes on.
+const CONNECT_TIMEOUT_MS = 20_000;
+// By then the listener is told that it is slow, while it keeps connecting:
+// starting over would lose the progress made on a slow connection.
+const SLOW_NOTICE_MS = 5_000;
+// "Surprise me" waits this long for its first pick, then a little less for
+// each further one, so the search speeds up as it goes on. It is also the
+// limit for http-only stations on a secure page, which rarely play.
+const SHORT_CONNECT_TIMEOUT_MS = 5_000;
 const RANDOM_TIMEOUT_STEP_MS = 200;
 // A stream that refuses a connection often accepts the next one, so a
 // chosen station's links are tried once more after this pause, within the
@@ -323,6 +330,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const queueRef = useRef<Station[]>([]);
   const reportedRef = useRef(new Set<string>());
   const connectTimerRef = useRef<number | null>(null);
+  const slowTimerRef = useRef<number | null>(null);
   // The play the listener asked for, until audio starts or it fails. Every
   // attempt ends in exactly one `station_play` or `station_play_error`.
   const pendingPlayRef = useRef<{
@@ -497,6 +505,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       window.clearTimeout(connectTimerRef.current);
       connectTimerRef.current = null;
     }
+    if (slowTimerRef.current !== null) {
+      window.clearTimeout(slowTimerRef.current);
+      slowTimerRef.current = null;
+    }
+    setNotice((current) => (current?.slow ? null : current));
   }, []);
 
   // `loadStream` and `handleStreamFailure` call each other; the ref breaks
@@ -734,9 +747,15 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       if (deadline === undefined) timedOutRef.current = false;
       // `tried` already holds this pick, so the first one gets the full time.
       const earlierPicks = Math.max(0, (randomRef.current?.tried.size ?? 0) - 1);
+      const patient =
+        !randomRef.current &&
+        !(isInsecureOnly(station) && window.location.protocol === "https:");
       deadlineRef.current =
         deadline ??
-        Date.now() + CONNECT_TIMEOUT_MS - earlierPicks * RANDOM_TIMEOUT_STEP_MS;
+        Date.now() +
+          (patient
+            ? CONNECT_TIMEOUT_MS
+            : SHORT_CONNECT_TIMEOUT_MS - earlierPicks * RANDOM_TIMEOUT_STEP_MS);
       const candidates = getStreamCandidates(
         station,
         window.location.protocol === "https:",
@@ -802,6 +821,20 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
             : RECONNECT_CONNECT_TIMEOUT_MS
           : Math.max(0, deadlineRef.current - Date.now()),
       );
+      // Counted from the first link, so that a later one doesn't repeat it.
+      const slowIn =
+        deadlineRef.current - CONNECT_TIMEOUT_MS + SLOW_NOTICE_MS - Date.now();
+      if (patient && !reconnectRef.current && slowIn > 0) {
+        slowTimerRef.current = window.setTimeout(() => {
+          slowTimerRef.current = null;
+          noticeIdRef.current += 1;
+          setNotice({
+            id: noticeIdRef.current,
+            message: `${getStationDisplayName(station.name)} isn’t responding yet. Still trying…`,
+            slow: true,
+          });
+        }, slowIn);
+      }
 
       try {
         // Chrome answers "maybe" to canPlayType for HLS but often can't
