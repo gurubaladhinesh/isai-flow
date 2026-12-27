@@ -23,7 +23,11 @@ function listing(stationuuid: string, name: string, url = hello.stream) {
 
 describe("src/data/stations.json", () => {
   it("has one valid line per URL and ID", () => {
-    const slugs = data.map((line) => line.slug);
+    const lines: SavedStation[] = data;
+    const slugs = lines.flatMap((line) => [
+      line.slug,
+      ...(line.oldSlugs ?? []),
+    ]);
     const ids = data.flatMap((line) => line.ids);
     expect(new Set(slugs).size).toBe(slugs.length);
     expect(new Set(ids).size).toBe(ids.length);
@@ -56,6 +60,22 @@ describe("applySavedStations", () => {
       [hello],
     );
     expect(stations.map((station) => station.stationuuid)).toEqual(["a"]);
+  });
+
+  it("shows a combined station's saved place, whichever listing is used", () => {
+    const [station] = applySavedStations(
+      [{ ...listing("b", "Hello"), country: "Sri Lanka", state: "Colombo" }],
+      [hello],
+    );
+    expect(station).toMatchObject({ country: "India", state: "Colombo" });
+  });
+
+  it("never gives a new station the URL of a combined duplicate", () => {
+    const [station] = applySavedStations(
+      [listing("11111111-x", "Puthu FM")],
+      [{ ...hello, oldSlugs: ["puthu-fm"] }],
+    );
+    expect(station.slug).toBe("puthu-fm-11111111");
   });
 
   it("gives new stations their own URLs, whatever the order", () => {

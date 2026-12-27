@@ -23,6 +23,12 @@ describe("when Radio Browser is down", () => {
     expect(await getSlugById(saved.ids[0])).toBe(saved.slug);
   });
 
+  it("finds the station a duplicate was combined into", async () => {
+    expect(await getStationBySlug("radio-jn")).toMatchObject({
+      slug: "jn-fm-tamil",
+    });
+  });
+
   it("fails rather than saying an unsaved station doesn't exist", async () => {
     await expect(getStationBySlug("not-saved-yet")).rejects.toThrow("down");
   });

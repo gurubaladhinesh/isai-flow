@@ -19,8 +19,11 @@ export interface SavedStation {
   ids: string[];
   /** Used when Radio Browser no longer has the station or is down. */
   stream: string;
+  /** Shown even if the listing in use says otherwise. */
   country: string;
   state: string;
+  /** URLs of duplicates combined into this station; they redirect here. */
+  oldSlugs?: string[];
 }
 
 function nameKey(name: string): string {
@@ -74,7 +77,9 @@ export function createSlugs(
   unsaved: Station[],
   saved: SavedStation[],
 ): Map<string, string> {
-  const taken = new Set(saved.map((line) => line.slug));
+  const taken = new Set(
+    saved.flatMap((line) => [line.slug, ...(line.oldSlugs ?? [])]),
+  );
   const slugs = new Map<string, string>();
   // In ID order, so popularity can't swap the URLs of two namesakes.
   const ordered = [...unsaved].sort((a, b) =>
@@ -93,8 +98,8 @@ export function createSlugs(
 }
 
 /**
- * Radio Browser's stations with their URLs and saved names, in the same
- * order. A station listed twice is kept once.
+ * Radio Browser's stations with their URLs and saved names and places, in
+ * the same order. A station listed twice is kept once.
  */
 export function applySavedStations(
   listed: Station[],
@@ -102,15 +107,22 @@ export function applySavedStations(
 ): Station[] {
   const { matches, unsaved } = matchSavedStations(listed, saved);
   const slugs = createSlugs(unsaved, saved);
-  const named = new Map<string, { slug: string; name: string }>();
-  for (const [line, station] of matches) named.set(station.stationuuid, line);
+  const named = new Map<string, Partial<Station>>();
+  for (const [line, station] of matches) {
+    named.set(station.stationuuid, {
+      slug: line.slug,
+      name: line.name,
+      country: line.country || station.country,
+      state: line.state || station.state,
+    });
+  }
   for (const station of unsaved) {
     const slug = slugs.get(station.stationuuid);
     if (slug) named.set(station.stationuuid, { slug, name: station.name });
   }
   return listed.flatMap((station) => {
     const line = named.get(station.stationuuid);
-    return line ? [{ ...station, slug: line.slug, name: line.name }] : [];
+    return line ? [{ ...station, ...line }] : [];
   });
 }
 
