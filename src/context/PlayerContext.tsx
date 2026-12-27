@@ -861,7 +861,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
             () => handleStreamFailure(session, "timeout"),
             Math.max(0, deadlineRef.current - Date.now()),
           );
-          slowNotice(`${name}: audio is arriving slowly. Still connecting…`);
+          slowNotice(`${name} is slow to start. Still connecting…`);
           return;
         }
         if (result === "fast") {

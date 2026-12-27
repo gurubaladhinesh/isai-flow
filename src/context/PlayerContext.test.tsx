@@ -426,7 +426,7 @@ describe("when a stream fails", () => {
     mocks.checkStream.mockResolvedValue("slow");
     await play(makeStation());
     await advance(5_000);
-    expect(screen.getByRole("status").textContent).toMatch(/arriving slowly/);
+    expect(screen.getByRole("status").textContent).toMatch(/is slow to start. Still connecting/);
     await advance(34_999);
     expect(player.errorMessage).toBeNull();
     expect(playedSources).toHaveLength(1);
