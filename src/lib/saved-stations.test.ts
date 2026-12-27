@@ -80,6 +80,15 @@ describe("applySavedStations", () => {
     expect(listed.url_resolved).toBe(moved);
   });
 
+  it("shows the bitrate of the stream it plays", () => {
+    const line = { ...hello, bitrate: 320 };
+    const http = { ...listing("a", "Hello", "http://other.example/"), bitrate: 128 };
+    const https = { ...listing("a", "Hello"), bitrate: 128 };
+    expect(applySavedStations([http], [line])[0].bitrate).toBe(320);
+    expect(applySavedStations([http], [hello])[0].bitrate).toBe(128);
+    expect(applySavedStations([https], [line])[0].bitrate).toBe(128);
+  });
+
   it("never gives a new station the URL of a combined duplicate", () => {
     const [station] = applySavedStations(
       [listing("11111111-x", "Puthu FM")],

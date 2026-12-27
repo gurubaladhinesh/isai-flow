@@ -23,6 +23,8 @@ export interface SavedStation {
    * this is https but Radio Browser has only http, which browsers block.
    */
   stream: string;
+  /** The saved stream's kbps, if it differs from the listing's. */
+  bitrate?: number;
   /** Shown even if the listing in use says otherwise. */
   country: string;
   state: string;
@@ -47,6 +49,7 @@ export function savedToStation(saved: SavedStation): Station {
     slug: saved.slug,
     url: saved.stream,
     url_resolved: saved.stream,
+    bitrate: saved.bitrate,
     country: saved.country,
     state: saved.state,
   });
@@ -123,7 +126,12 @@ export function applySavedStations(
       name: line.name,
       country: line.country || station.country,
       state: line.state || station.state,
-      ...(hasSaferStream(line, station) ? { url_resolved: line.stream } : {}),
+      ...(hasSaferStream(line, station)
+        ? {
+            url_resolved: line.stream,
+            bitrate: line.bitrate ?? station.bitrate,
+          }
+        : {}),
     });
   }
   for (const station of unsaved) {
