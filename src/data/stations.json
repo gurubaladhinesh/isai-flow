@@ -345,9 +345,10 @@
     "ids": [
       "e5ceb4b7-cdbe-4b5a-97b0-15f7364b8919"
     ],
-    "stream": "http://s1.voscast.com:9038/",
+    "stream": "https://stream.zeno.fm/fozhjn4gqwxtv",
     "country": "The United Kingdom Of Great Britain And Northern Ireland",
-    "state": "England"
+    "state": "England",
+    "bitrate": 320
   },
   {
     "slug": "aural-radio-kerala",
@@ -611,7 +612,7 @@
     "ids": [
       "504c3c8a-3d0c-47bd-8c69-65fbceb05cf9"
     ],
-    "stream": "http://149.56.234.138:8037/stream",
+    "stream": "https://centova.radioservers.biz/proxy/eastfmcj/stream",
     "country": "Canada",
     "state": "Ontario"
   },
