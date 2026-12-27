@@ -31,6 +31,7 @@ import {
   trackEvent,
   type PlayErrorReason,
 } from "@/src/lib/analytics";
+import { getStreamUrl } from "@/src/lib/playlist";
 import { getStreamCandidates, isHlsStream, isInsecureOnly } from "@/src/lib/stream";
 import { STATION_DEFAULT_ARTWORK } from "@/src/components/StationArtwork";
 import { reportStationPlay } from "@/src/lib/radio-browser-hosts";
@@ -797,7 +798,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           setErrorMessage(
             "This station only streams over a plain http link, which browsers block inside secure sites.",
           );
-          setErrorStreamUrl(station.url_resolved || station.url);
+          setErrorStreamUrl(getStreamUrl(station));
         } else {
           setErrorMessage(
             randomRef.current

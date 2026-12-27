@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Check, Copy, Download, ExternalLink } from "lucide-react";
 import type { Station } from "@/src/lib/station";
 import { stationEventParams, trackEvent } from "@/src/lib/analytics";
+import { getStreamUrl } from "@/src/lib/playlist";
 
 /** The station's stream address, with copy and open buttons. */
 export function StreamLink({ station }: { station: Station }) {
-  const url = station.url_resolved || station.url;
+  const url = getStreamUrl(station);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
 
   if (!url) return null;
