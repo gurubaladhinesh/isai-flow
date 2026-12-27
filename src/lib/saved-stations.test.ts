@@ -70,6 +70,16 @@ describe("applySavedStations", () => {
     expect(station).toMatchObject({ country: "India", state: "Colombo" });
   });
 
+  it("plays a saved https stream when the listing has only http", () => {
+    const http = "http://other.example/hello";
+    const [safer] = applySavedStations([listing("a", "Hello", http)], [hello]);
+    expect(safer).toMatchObject({ url_resolved: hello.stream, url: http });
+
+    const moved = "https://other.example/hello";
+    const [listed] = applySavedStations([listing("a", "Hello", moved)], [hello]);
+    expect(listed.url_resolved).toBe(moved);
+  });
+
   it("never gives a new station the URL of a combined duplicate", () => {
     const [station] = applySavedStations(
       [listing("11111111-x", "Puthu FM")],
@@ -125,6 +135,15 @@ describe("updateSavedStations", () => {
     expect(stations).toEqual([
       { ...hello, ids: ["new", "a", "b"], stream: "https://stream.example/moved" },
     ]);
+  });
+
+  it("keeps a saved https stream when the listing has only http", () => {
+    const { stations, notes } = updateSavedStations(
+      [listing("a", hello.name, "http://other.example/hello")],
+      [hello],
+    );
+    expect(stations).toEqual([hello]);
+    expect(notes).toEqual([expect.stringContaining("https stream kept")]);
   });
 
   it("adds new stations and points out likely duplicates", () => {

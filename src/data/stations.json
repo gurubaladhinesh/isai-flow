@@ -1933,21 +1933,15 @@
     "slug": "tube-tamil-fm",
     "name": "Tube Tamil FM Radio டியூப் தமிழ் எஃப்.எம் பண்பலை ரேடியோtube",
     "ids": [
+      "fe208d7b-b7ca-44e5-86a3-93afbdf9c19d",
       "f248c3b2-c077-4345-9ece-298f6be3d05b"
     ],
-    "stream": "http://s2.voscast.com:12084/;stream1619441439791/1",
+    "stream": "https://stream.zeno.fm/p5k41f436qzuv",
     "country": "Norway",
-    "state": ""
-  },
-  {
-    "slug": "tubetamilfm",
-    "name": "tubetamilfm",
-    "ids": [
-      "fe208d7b-b7ca-44e5-86a3-93afbdf9c19d"
-    ],
-    "stream": "http://stream.zeno.fm/p5k41f436qzuv",
-    "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "tubetamilfm"
+    ]
   },
   {
     "slug": "ullasam-fm",
@@ -2075,7 +2069,7 @@
     "ids": [
       "c36ca9ff-d023-4ab9-a565-7b94fa16b4f8"
     ],
-    "stream": "http://136.243.44.41:8513/stream",
+    "stream": "https://vijayfm-prabak78.radioca.st/stream",
     "country": "India",
     "state": "Tamil Nādu"
   },
