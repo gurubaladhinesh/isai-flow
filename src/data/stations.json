@@ -585,21 +585,15 @@
     "slug": "friends-tamil-chat-fm",
     "name": "Friends Tamil Chat FM",
     "ids": [
+      "c71cf548-04be-4f7e-ab3f-ef4661e6074b",
       "9f875f1a-6f77-40f1-bd89-6ba2a66c5007"
-    ],
-    "stream": "http://167.114.131.90:5750/",
-    "country": "India",
-    "state": ""
-  },
-  {
-    "slug": "friendstamilchatfm",
-    "name": "friendstamilchatfm",
-    "ids": [
-      "c71cf548-04be-4f7e-ab3f-ef4661e6074b"
     ],
     "stream": "https://usa3.fastcast4u.com/proxy/dhayanib?mp=/;",
     "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "friendstamilchatfm"
+    ]
   },
   {
     "slug": "friendstamilfm",
@@ -806,11 +800,15 @@
     "slug": "jn-fm-tamil",
     "name": "JN FM TAMIL",
     "ids": [
+      "7d397186-7670-4598-b2cb-af20d759dd2c",
       "377b4fec-5890-4144-bdb1-c909a30c2415"
     ],
-    "stream": "http://stream.zeno.fm/0wck59rarchvv",
+    "stream": "https://stream.zeno.fm/0wck59rarchvv",
     "country": "India",
-    "state": "Tamil Nādu"
+    "state": "Tamil Nādu",
+    "oldSlugs": [
+      "radio-jn"
+    ]
   },
   {
     "slug": "jn-fm-tamil-classic",
@@ -876,21 +874,15 @@
     "slug": "lankasri-fm",
     "name": "Lankasri fm",
     "ids": [
+      "63b1e54a-42ae-4a3f-a35f-22720dc381aa",
       "81efb1d0-b644-4398-a26f-edd0c5dda269"
     ],
-    "stream": "http://media2.lankasri.fm/;stream.mp3",
-    "country": "Sri Lanka",
-    "state": ""
-  },
-  {
-    "slug": "lankasrifm",
-    "name": "lankasrifm",
-    "ids": [
-      "63b1e54a-42ae-4a3f-a35f-22720dc381aa"
-    ],
     "stream": "https://rbx2.hnux.com/http://5984.cloudrad.io:8032/;stream.mp3",
-    "country": "India",
-    "state": ""
+    "country": "Sri Lanka",
+    "state": "",
+    "oldSlugs": [
+      "lankasrifm"
+    ]
   },
   {
     "slug": "leaderfm",
@@ -1263,16 +1255,6 @@
     "state": "Tamil Nādu"
   },
   {
-    "slug": "radio-jn",
-    "name": "radio-jn",
-    "ids": [
-      "7d397186-7670-4598-b2cb-af20d759dd2c"
-    ],
-    "stream": "https://stream.zeno.fm/0wck59rarchvv",
-    "country": "India",
-    "state": ""
-  },
-  {
     "slug": "radio-masti-24x7",
     "name": "Radio Masti 24x7",
     "ids": [
@@ -1296,11 +1278,15 @@
     "slug": "radio-paramankurichi-tamil",
     "name": "Radio Paramankurichi Tamil",
     "ids": [
+      "ac5b3289-beab-44b3-963e-adc2070a75b3",
       "dab5c1fc-5454-40fa-b449-2fe807af3038"
     ],
-    "stream": "http://proxima.shoutca.st:8009/stream",
+    "stream": "https://vpmurugun.radioca.st/stream",
     "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "radioparamankurichi"
+    ]
   },
   {
     "slug": "radio-plus-hitz",
@@ -1329,16 +1315,6 @@
       "2940a1cb-a3f4-4836-9840-5639bca82f68"
     ],
     "stream": "https://fra-ranger01.dedicateware.com:8008/stream",
-    "country": "India",
-    "state": ""
-  },
-  {
-    "slug": "radioparamankurichi",
-    "name": "radioparamankurichi",
-    "ids": [
-      "ac5b3289-beab-44b3-963e-adc2070a75b3"
-    ],
-    "stream": "https://vpmurugun.radioca.st/stream",
     "country": "India",
     "state": ""
   },
@@ -1957,21 +1933,15 @@
     "slug": "tube-tamil-fm",
     "name": "Tube Tamil FM Radio டியூப் தமிழ் எஃப்.எம் பண்பலை ரேடியோtube",
     "ids": [
+      "fe208d7b-b7ca-44e5-86a3-93afbdf9c19d",
       "f248c3b2-c077-4345-9ece-298f6be3d05b"
     ],
-    "stream": "http://s2.voscast.com:12084/;stream1619441439791/1",
+    "stream": "https://stream.zeno.fm/p5k41f436qzuv",
     "country": "Norway",
-    "state": ""
-  },
-  {
-    "slug": "tubetamilfm",
-    "name": "tubetamilfm",
-    "ids": [
-      "fe208d7b-b7ca-44e5-86a3-93afbdf9c19d"
-    ],
-    "stream": "http://stream.zeno.fm/p5k41f436qzuv",
-    "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "tubetamilfm"
+    ]
   },
   {
     "slug": "ullasam-fm",
@@ -2099,7 +2069,7 @@
     "ids": [
       "c36ca9ff-d023-4ab9-a565-7b94fa16b4f8"
     ],
-    "stream": "http://136.243.44.41:8513/stream",
+    "stream": "https://vijayfm-prabak78.radioca.st/stream",
     "country": "India",
     "state": "Tamil Nādu"
   },

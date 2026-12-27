@@ -23,7 +23,11 @@ function listing(stationuuid: string, name: string, url = hello.stream) {
 
 describe("src/data/stations.json", () => {
   it("has one valid line per URL and ID", () => {
-    const slugs = data.map((line) => line.slug);
+    const lines: SavedStation[] = data;
+    const slugs = lines.flatMap((line) => [
+      line.slug,
+      ...(line.oldSlugs ?? []),
+    ]);
     const ids = data.flatMap((line) => line.ids);
     expect(new Set(slugs).size).toBe(slugs.length);
     expect(new Set(ids).size).toBe(ids.length);
@@ -56,6 +60,32 @@ describe("applySavedStations", () => {
       [hello],
     );
     expect(stations.map((station) => station.stationuuid)).toEqual(["a"]);
+  });
+
+  it("shows a combined station's saved place, whichever listing is used", () => {
+    const [station] = applySavedStations(
+      [{ ...listing("b", "Hello"), country: "Sri Lanka", state: "Colombo" }],
+      [hello],
+    );
+    expect(station).toMatchObject({ country: "India", state: "Colombo" });
+  });
+
+  it("plays a saved https stream when the listing has only http", () => {
+    const http = "http://other.example/hello";
+    const [safer] = applySavedStations([listing("a", "Hello", http)], [hello]);
+    expect(safer).toMatchObject({ url_resolved: hello.stream, url: http });
+
+    const moved = "https://other.example/hello";
+    const [listed] = applySavedStations([listing("a", "Hello", moved)], [hello]);
+    expect(listed.url_resolved).toBe(moved);
+  });
+
+  it("never gives a new station the URL of a combined duplicate", () => {
+    const [station] = applySavedStations(
+      [listing("11111111-x", "Puthu FM")],
+      [{ ...hello, oldSlugs: ["puthu-fm"] }],
+    );
+    expect(station.slug).toBe("puthu-fm-11111111");
   });
 
   it("gives new stations their own URLs, whatever the order", () => {
@@ -105,6 +135,15 @@ describe("updateSavedStations", () => {
     expect(stations).toEqual([
       { ...hello, ids: ["new", "a", "b"], stream: "https://stream.example/moved" },
     ]);
+  });
+
+  it("keeps a saved https stream when the listing has only http", () => {
+    const { stations, notes } = updateSavedStations(
+      [listing("a", hello.name, "http://other.example/hello")],
+      [hello],
+    );
+    expect(stations).toEqual([hello]);
+    expect(notes).toEqual([expect.stringContaining("https stream kept")]);
   });
 
   it("adds new stations and points out likely duplicates", () => {

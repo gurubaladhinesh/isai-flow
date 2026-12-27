@@ -7,6 +7,7 @@ import {
   toStation,
   type Station,
 } from "./station.ts";
+import { isInsecureOnly } from "./stream.ts";
 
 /**
  * A line of src/data/stations.json, which fixes each station's URL and name
@@ -17,10 +18,21 @@ export interface SavedStation {
   name: string;
   /** Radio Browser IDs, the one to use first; older URLs contain these. */
   ids: string[];
-  /** Used when Radio Browser no longer has the station or is down. */
+  /**
+   * Used when Radio Browser no longer has the station or is down, and when
+   * this is https but Radio Browser has only http, which browsers block.
+   */
   stream: string;
+  /** Shown even if the listing in use says otherwise. */
   country: string;
   state: string;
+  /** URLs of duplicates combined into this station; they redirect here. */
+  oldSlugs?: string[];
+}
+
+/** Whether the saved stream is https and the listing has only http. */
+function hasSaferStream(saved: SavedStation, station: Station): boolean {
+  return saved.stream.startsWith("https:") && isInsecureOnly(station);
 }
 
 function nameKey(name: string): string {
@@ -74,7 +86,9 @@ export function createSlugs(
   unsaved: Station[],
   saved: SavedStation[],
 ): Map<string, string> {
-  const taken = new Set(saved.map((line) => line.slug));
+  const taken = new Set(
+    saved.flatMap((line) => [line.slug, ...(line.oldSlugs ?? [])]),
+  );
   const slugs = new Map<string, string>();
   // In ID order, so popularity can't swap the URLs of two namesakes.
   const ordered = [...unsaved].sort((a, b) =>
@@ -93,8 +107,8 @@ export function createSlugs(
 }
 
 /**
- * Radio Browser's stations with their URLs and saved names, in the same
- * order. A station listed twice is kept once.
+ * Radio Browser's stations with their URLs and saved names and places, in
+ * the same order. A station listed twice is kept once.
  */
 export function applySavedStations(
   listed: Station[],
@@ -102,15 +116,23 @@ export function applySavedStations(
 ): Station[] {
   const { matches, unsaved } = matchSavedStations(listed, saved);
   const slugs = createSlugs(unsaved, saved);
-  const named = new Map<string, { slug: string; name: string }>();
-  for (const [line, station] of matches) named.set(station.stationuuid, line);
+  const named = new Map<string, Partial<Station>>();
+  for (const [line, station] of matches) {
+    named.set(station.stationuuid, {
+      slug: line.slug,
+      name: line.name,
+      country: line.country || station.country,
+      state: line.state || station.state,
+      ...(hasSaferStream(line, station) ? { url_resolved: line.stream } : {}),
+    });
+  }
   for (const station of unsaved) {
     const slug = slugs.get(station.stationuuid);
     if (slug) named.set(station.stationuuid, { slug, name: station.name });
   }
   return listed.flatMap((station) => {
     const line = named.get(station.stationuuid);
-    return line ? [{ ...station, slug: line.slug, name: line.name }] : [];
+    return line ? [{ ...station, ...line }] : [];
   });
 }
 
@@ -156,7 +178,9 @@ export function updateSavedStations(
     }
     const stream = streamToSave(station);
     // A second listing's address must not replace the first one's.
-    if (stream && stream !== line.stream && updated.ids[0] === station.stationuuid) {
+    if (hasSaferStream(line, station)) {
+      notes.push(`Listed with http only, https stream kept: ${line.slug}`);
+    } else if (stream && stream !== line.stream && updated.ids[0] === station.stationuuid) {
       updated.stream = stream;
       notes.push(`New stream address: ${line.slug}`);
     }

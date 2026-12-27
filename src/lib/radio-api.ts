@@ -104,10 +104,13 @@ export async function getStationById(uuid: string): Promise<Station | null> {
 /**
  * The station behind a short URL, or null when there is none. One in the
  * saved list always resolves: if Radio Browser has dropped it or is down, it
- * comes back as it was saved.
+ * comes back as it was saved. The URL of a duplicate gives the station it was
+ * combined into, whose slug differs.
  */
 export async function getStationBySlug(slug: string): Promise<Station | null> {
-  const saved = SAVED_STATIONS.find((line) => line.slug === slug);
+  const saved = SAVED_STATIONS.find(
+    (line) => line.slug === slug || line.oldSlugs?.includes(slug),
+  );
   if (!saved) {
     // Not caught: a failed request must not turn a new station into a 404.
     const catalogue = await getAllTamilStations();
@@ -115,7 +118,7 @@ export async function getStationBySlug(slug: string): Promise<Station | null> {
   }
 
   const catalogue = await getAllTamilStations().catch(() => [] as Station[]);
-  const listed = catalogue.find((station) => station.slug === slug);
+  const listed = catalogue.find((station) => station.slug === saved.slug);
   if (listed) return listed;
 
   // Radio Browser leaves stations it finds broken out of the list.

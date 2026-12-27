@@ -103,13 +103,16 @@ const findRelisted = cache(async (param: string) => {
 /**
  * The station a URL is for. Older URLs start with the station's ID and are
  * sent on to the short one, unless the station has none (it is outside the
- * Tamil list).
+ * Tamil list). So are the URLs of duplicates that were combined.
  */
 const findStation = cache(async (param: string) => {
   const id = extractStationId(param);
   if (!id) {
     const station = await getStationBySlug(param);
     if (!station) notFound();
+    if (station.slug && station.slug !== param) {
+      permanentRedirect(getStationUrl(station));
+    }
     return station;
   }
   const slug = await getSlugById(id);
