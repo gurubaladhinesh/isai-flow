@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   startKeepAlive: vi.fn(),
   stopKeepAlive: vi.fn(),
   stopCue: vi.fn(),
+  checkStream: vi.fn<typeof import("@/src/lib/stream-check").checkStream>(),
   hlsInstances: [] as Array<{
     src: string | null;
     config?: Record<string, unknown>;
@@ -42,6 +43,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/src/lib/radio-browser-hosts", () => ({
   reportStationPlay: mocks.reportStationPlay,
 }));
+
+vi.mock("@/src/lib/stream-check", () => ({ checkStream: mocks.checkStream }));
 
 vi.mock("@/src/lib/cue", () => ({
   playOutageCue: mocks.playCue,
@@ -208,6 +211,7 @@ beforeEach(() => {
   installFakeAudio();
   mocks.reportStationPlay.mockClear();
   mocks.playCue.mockClear();
+  mocks.checkStream.mockReset().mockResolvedValue("none");
   mocks.startKeepAlive.mockClear();
   mocks.stopKeepAlive.mockClear();
   mocks.hlsInstances.length = 0;
@@ -391,6 +395,86 @@ describe("when a stream fails", () => {
     act(() => player.togglePlay());
     await advance(20_000);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("starts over once when the check gets audio but the player doesn't", async () => {
+    const { audio } = setup();
+    mocks.checkStream.mockResolvedValue("fast");
+    const station = makeStation({ bitrate: 64 });
+    await play(station);
+    await advance(5_000);
+    expect(mocks.checkStream).toHaveBeenCalledWith(
+      station.url_resolved,
+      64,
+      expect.anything(),
+    );
+    expect(playedSources).toEqual([station.url_resolved, station.url_resolved]);
+
+    // Only once, and still within the same 20 seconds.
+    await advance(14_999);
+    expect(mocks.checkStream).toHaveBeenCalledTimes(1);
+    expect(playedSources).toHaveLength(2);
+    expect(player.errorMessage).toBeNull();
+    await fire(audio, "playing");
+    await advance(20_000);
+    expect(player.isPlaying).toBe(true);
+    expect(player.errorMessage).toBeNull();
+  });
+
+  it("gives a slow station 40 seconds, on the same connection", async () => {
+    setup();
+    mocks.checkStream.mockResolvedValue("slow");
+    await play(makeStation());
+    await advance(5_000);
+    expect(screen.getByRole("status").textContent).toMatch(/is slow to start. Still connecting/);
+    await advance(34_999);
+    expect(player.errorMessage).toBeNull();
+    expect(playedSources).toHaveLength(1);
+    await advance(1);
+    expect(player.errorMessage).toMatch(/isn’t responding/);
+    expect(mocks.checkStream).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't check a slow station again when its next link is tried", async () => {
+    const { audio } = setup();
+    mocks.checkStream.mockResolvedValue("slow");
+    await play(twoLinkStation());
+    await advance(6_000);
+    await fire(audio, "error");
+    expect(playedSources).toHaveLength(2);
+    await advance(20_000);
+    expect(mocks.checkStream).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the check, and ignores its answer, once the station plays", async () => {
+    const { audio } = setup();
+    let answer: (result: "fast") => void = () => {};
+    mocks.checkStream.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await play(makeStation());
+    await advance(5_000);
+    expect(screen.queryByRole("status")).toBeNull();
+    await fire(audio, "playing");
+    expect(mocks.checkStream.mock.calls[0][2].aborted).toBe(true);
+    await act(async () => answer("fast"));
+    expect(playedSources).toHaveLength(1);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("checks neither quick starts, surprises nor HLS streams", async () => {
+    const { audio } = setup();
+    await play(makeStation());
+    await fire(audio, "playing");
+    await advance(10_000);
+    act(() => player.playRandom([makeStation(), makeStation()]));
+    await advance(15_000);
+    await play(makeStation({ hls: 1 }));
+    await advance(5_000);
+    expect(screen.getByRole("status").textContent).toMatch(/Still trying/);
+    expect(mocks.checkStream).not.toHaveBeenCalled();
   });
 
   it("asks the listener to try again after 20 silent seconds, without retrying", async () => {

@@ -34,6 +34,7 @@ import {
 import { getStreamUrl } from "@/src/lib/playlist";
 import { getStreamCandidates, isHlsStream, isInsecureOnly } from "@/src/lib/stream";
 import { STATION_DEFAULT_ARTWORK } from "@/src/components/StationArtwork";
+import { checkStream } from "@/src/lib/stream-check";
 import { reportStationPlay } from "@/src/lib/radio-browser-hosts";
 import { playOutageCue, stopCue, unlockCues } from "@/src/lib/cue";
 import {
@@ -128,9 +129,12 @@ const FAVORITES_LIMIT = 100;
 const DEFAULT_VOLUME = 0.8;
 /** A chosen station that has not started by then is treated as failed. */
 const CONNECT_TIMEOUT_MS = 20_000;
-// By then the listener is told that it is slow, while it keeps connecting:
-// starting over would lose the progress made on a slow connection.
-const SLOW_NOTICE_MS = 5_000;
+// By then a separate, short connection checks what the station is sending.
+// Only if that gets plenty of audio is the player's own connection stuck, and
+// started over once: otherwise that would lose the progress of a slow one.
+const SLOW_CHECK_MS = 5_000;
+// A station that is sending, but slowly, gets this much longer to start.
+const SLOW_EXTRA_MS = 20_000;
 // "Surprise me" waits this long for its first pick, then a little less for
 // each further one, so the search speeds up as it goes on. It is also the
 // limit for http-only stations on a secure page, which rarely play.
@@ -332,6 +336,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const reportedRef = useRef(new Set<string>());
   const connectTimerRef = useRef<number | null>(null);
   const slowTimerRef = useRef<number | null>(null);
+  const streamCheckRef = useRef<AbortController | null>(null);
+  // When the check is due, counted from the first link, or null once it began.
+  const slowCheckAtRef = useRef<number | null>(null);
   // The play the listener asked for, until audio starts or it fails. Every
   // attempt ends in exactly one `station_play` or `station_play_error`.
   const pendingPlayRef = useRef<{
@@ -510,6 +517,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       window.clearTimeout(slowTimerRef.current);
       slowTimerRef.current = null;
     }
+    streamCheckRef.current?.abort();
+    streamCheckRef.current = null;
     setNotice((current) => (current?.slow ? null : current));
   }, []);
 
@@ -757,6 +766,10 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           (patient
             ? CONNECT_TIMEOUT_MS
             : SHORT_CONNECT_TIMEOUT_MS - earlierPicks * RANDOM_TIMEOUT_STEP_MS);
+      if (deadline === undefined) {
+        slowCheckAtRef.current =
+          patient && !reconnectRef.current ? Date.now() + SLOW_CHECK_MS : null;
+      }
       const candidates = getStreamCandidates(
         station,
         window.location.protocol === "https:",
@@ -822,19 +835,45 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
             : RECONNECT_CONNECT_TIMEOUT_MS
           : Math.max(0, deadlineRef.current - Date.now()),
       );
-      // Counted from the first link, so that a later one doesn't repeat it.
-      const slowIn =
-        deadlineRef.current - CONNECT_TIMEOUT_MS + SLOW_NOTICE_MS - Date.now();
-      if (patient && !reconnectRef.current && slowIn > 0) {
-        slowTimerRef.current = window.setTimeout(() => {
-          slowTimerRef.current = null;
-          noticeIdRef.current += 1;
-          setNotice({
-            id: noticeIdRef.current,
-            message: `${getStationDisplayName(station.name)} isn’t responding yet. Still trying…`,
-            slow: true,
-          });
-        }, slowIn);
+      const slowNotice = (message: string) => {
+        noticeIdRef.current += 1;
+        setNotice({ id: noticeIdRef.current, message, slow: true });
+      };
+      const name = getStationDisplayName(station.name);
+      const handleSlowStart = async () => {
+        slowTimerRef.current = null;
+        slowCheckAtRef.current = null;
+        const check = new AbortController();
+        streamCheckRef.current = check;
+        // hls.js does its own retries, and a playlist says nothing of speed.
+        const result = isHlsStream(src, station)
+          ? "none"
+          : await checkStream(src, station.bitrate, check.signal);
+        // It played, failed or was stopped meanwhile.
+        if (check.signal.aborted || session !== sessionRef.current) return;
+        streamCheckRef.current = null;
+        if (result === "slow") {
+          deadlineRef.current += SLOW_EXTRA_MS;
+          if (connectTimerRef.current !== null) {
+            window.clearTimeout(connectTimerRef.current);
+          }
+          connectTimerRef.current = window.setTimeout(
+            () => handleStreamFailure(session, "timeout"),
+            Math.max(0, deadlineRef.current - Date.now()),
+          );
+          slowNotice(`${name} is slow to start. Still connecting…`);
+          return;
+        }
+        if (result === "fast") {
+          loadStreamRef.current(station, attempt, deadlineRef.current);
+        }
+        slowNotice(`${name} isn’t responding yet. Still trying…`);
+      };
+      if (slowCheckAtRef.current !== null) {
+        slowTimerRef.current = window.setTimeout(
+          () => void handleSlowStart(),
+          Math.max(0, slowCheckAtRef.current - Date.now()),
+        );
       }
 
       try {
