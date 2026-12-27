@@ -354,12 +354,51 @@ describe("when a stream fails", () => {
     ]);
   });
 
-  it("asks the listener to try again after 5 silent seconds, without retrying", async () => {
+  it("says a silent station is slow after 5 seconds, and plays it if it starts", async () => {
+    const { audio } = setup();
+    await play(makeStation());
+    await advance(4_999);
+    expect(screen.queryByRole("status")).toBeNull();
+
+    await advance(1);
+    expect(screen.getByRole("status").textContent).toMatch(/Still trying/);
+    expect(player.errorMessage).toBeNull();
+    expect(player.isBuffering).toBe(true);
+
+    await advance(4_000);
+    await fire(audio, "playing");
+    expect(screen.queryByRole("status")).toBeNull();
+    await advance(20_000);
+    // The same connection all along, never started over.
+    expect(playedSources).toHaveLength(1);
+    expect(player.isPlaying).toBe(true);
+    expect(player.errorMessage).toBeNull();
+  });
+
+  it("drops the slow message when the listener stops waiting", async () => {
+    setup();
+    await play(makeStation());
+    await advance(5_000);
+    expect(screen.queryByRole("status")).not.toBeNull();
+    act(() => player.togglePlay());
+    expect(screen.queryByRole("status")).toBeNull();
+    await advance(20_000);
+    expect(player.errorMessage).toBeNull();
+
+    // Stopped before the message was due: it never comes.
+    await play(makeStation());
+    await advance(1_000);
+    act(() => player.togglePlay());
+    await advance(20_000);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("asks the listener to try again after 20 silent seconds, without retrying", async () => {
     const { audio } = setup();
     const [a, b] = [makeStation(), makeStation()];
 
     await play(a, [a, b]);
-    await advance(4_999);
+    await advance(19_999);
     expect(player.errorMessage).toBeNull();
 
     await advance(1);
@@ -369,22 +408,24 @@ describe("when a stream fails", () => {
     expect(playedSources).toHaveLength(1);
     expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
 
-    // The player bar's play button is the retry, with a fresh 5 seconds.
+    // The player bar's play button is the retry, with a fresh 20 seconds.
     act(() => player.togglePlay());
-    await advance(4_000);
+    await advance(19_000);
     await fire(audio, "playing");
-    await advance(10_000);
+    await advance(30_000);
     expect(playedSources).toEqual([a.url_resolved, a.url_resolved]);
     expect(player.isPlaying).toBe(true);
     expect(player.errorMessage).toBeNull();
   });
 
-  it("shares the 5 seconds between a station's links", async () => {
+  it("shares the 20 seconds between a station's links", async () => {
     setup();
     playOutcomes = ["NotSupportedError", "start"];
     await play(twoLinkStation());
     expect(playedSources).toHaveLength(2);
-    await advance(5_000);
+    await advance(19_999);
+    expect(player.errorMessage).toBeNull();
+    await advance(1);
     expect(playedSources).toHaveLength(2);
     expect(player.errorMessage).toMatch(/isn’t responding/);
   });
