@@ -687,6 +687,26 @@ describe("keyboard shortcuts", () => {
     );
   });
 
+  it("Space plays one of the page's start stations first, moving on if it fails", async () => {
+    setup();
+    const picks = [1, 2, 3].map((n) => makeStation({ name: `Tamil Pick ${n}` }));
+    act(() => {
+      player.setSurprisePool([makeStation({ name: "Tamil Other" })]);
+      player.setStartPool(picks);
+    });
+    playOutcomes = ["NotSupportedError"];
+    fireEvent.keyDown(document.body, { key: " ", code: "Space" });
+    await advance();
+    const urls = picks.map((item) => item.url_resolved);
+    expect(urls).toContain(playedSources[0]);
+    expect(urls).toContain(playedSources.at(-1));
+    expect(playedSources.at(-1)).not.toBe(playedSources[0]);
+    expect(player.isPlaying).toBe(true);
+    // Next moves through the same stations, without shuffle.
+    expect(player.shuffle).toBe(false);
+    expect(player.queueLength).toBe(3);
+  });
+
   it("S plays a surprise from the page's pool", async () => {
     setup();
     const pool = [makeStation(), makeStation()];

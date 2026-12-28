@@ -89,7 +89,12 @@ interface PlayerContextValue {
   surprise: () => void;
   /** Lets a page say which stations a surprise (S key) picks from. */
   setSurprisePool: (pool: Station[] | null) => void;
-  /** Play or pause; with no station loaded yet, plays a surprise. */
+  /** Lets a page say which stations play starts from when none is loaded. */
+  setStartPool: (pool: Station[] | null) => void;
+  /**
+   * Play or pause; with no station loaded yet, plays one from the page's
+   * start pool (see `setStartPool`), else a surprise.
+   */
   togglePlay: () => void;
   playNext: () => void;
   playPrevious: () => void;
@@ -323,9 +328,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   /** When the station being started runs out of time, over all its links. */
   const deadlineRef = useRef(0);
   // Set while a random pick is starting: failures move on to another one.
-  const randomRef = useRef<{ pool: Station[]; tried: Set<string> } | null>(
-    null,
-  );
+  const randomRef = useRef<{
+    pool: Station[];
+    tried: Set<string>;
+    /** Labels the play in analytics (default "surprise_me"). */
+    source?: string;
+  } | null>(null);
   const startRandomRef = useRef<() => boolean>(() => false);
   const attemptRef = useRef(0);
   const ignorePauseRef = useRef(false);
@@ -1167,7 +1175,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     if (choices.length === 0) return false;
     const pick = choices[Math.floor(Math.random() * choices.length)];
     random.tried.add(pick.stationuuid);
-    startStation(pick, random.pool);
+    startStation(pick, random.pool, random.source);
     return true;
   }, [startStation]);
 
@@ -1244,6 +1252,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     surprisePoolRef.current = pool;
   }, []);
 
+  // Stations the play button starts from while none is loaded.
+  const startPoolRef = useRef<Station[] | null>(null);
+  const setStartPool = useCallback((pool: Station[] | null) => {
+    startPoolRef.current = pool;
+  }, []);
+
   const surprise = useCallback(() => {
     const pagePool = surprisePoolRef.current;
     if (pagePool?.some(canSuggest)) {
@@ -1302,6 +1316,13 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const togglePlay = useCallback(() => {
     const station = currentStationRef.current;
     if (!station) {
+      const pool = startPoolRef.current;
+      if (pool && pool.length > 0) {
+        // Unlike a surprise, this leaves shuffle off: next follows the pool.
+        randomRef.current = { pool, tried: new Set(), source: "player_bar" };
+        if (startRandom()) return;
+        randomRef.current = null;
+      }
       surprise();
       return;
     }
@@ -1333,6 +1354,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     beginPendingPlay,
     loadStream,
     setIsPlaying,
+    startRandom,
     startStation,
     stopPlayback,
     surprise,
@@ -1782,6 +1804,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       playRandom,
       surprise,
       setSurprisePool,
+      setStartPool,
       togglePlay,
       playNext,
       playPrevious,
@@ -1812,6 +1835,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       playRandom,
       surprise,
       setSurprisePool,
+      setStartPool,
       togglePlay,
       playNext,
       playPrevious,

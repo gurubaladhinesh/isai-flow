@@ -178,7 +178,7 @@ export function PlayerBar() {
     ? getStationDisplayName(currentStation.name)
     : null;
   const playLabel = !currentStation
-    ? "Play a surprise station"
+    ? "Play a station"
     : isPlaying
       ? "Pause"
       : "Play";
