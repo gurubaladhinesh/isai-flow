@@ -33,12 +33,13 @@ Isai Flow is a single-page **Tamil internet radio** web app built with **Next.js
   - Reconnects by itself when the internet drops: it checks for a connection every half second and resumes as soon as it is back. A short tone plays if the radio goes quiet. During an outage an inaudible loop keeps the page running, so a phone can reconnect in the background
   - Cast / AirPlay button to play on a TV or speaker, where the browser supports it
   - Automatic fallback to a station's other stream URL, https upgrade for http streams, and a 20 s limit to start playing, with a message after 5 s (a surprise tries up to 10 stations, waiting 5 s for the first and 0.2 s less for each further one)
+  - When a station that only streams over http fails, **Play live** on its page becomes a link that opens the stream in its own tab
   - Plays are reported to Radio Browser so its popularity ranking stays accurate
 - Favorites and recently played, saved on the device.
 - Station pages with share buttons, FAQs, structured data and related stations.
 - Short station URLs (`/station/hello-fm`) that never change: `src/data/stations.json` fixes each station's URL and name, whatever Radio Browser does. Older URLs with an ID redirect to them. A weekly workflow (`stations.yml`) opens a pull request with new stations, IDs and stream addresses; edit a new station's `slug` there before merging, never after.
 - Old links to stations that have left the directory show similar stations instead of a dead end.
-- Google Analytics events: `station_play`.
+- Google Analytics events: `station_play`, `stream_open_new_tab`.
 - Installable as an app (web manifest with PNG and maskable icons, a small service worker with an offline page). An **Install app** button in the menu and a dismissable banner keep offering it after the browser's own one-time prompt; on iPhone/iPad they show the Add to Home Screen steps.
 
 ## Local Development

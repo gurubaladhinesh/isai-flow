@@ -12,17 +12,12 @@ import { cache } from "react";
 import { ExternalLink, Headphones, MapPin, Signal } from "lucide-react";
 import { Breadcrumb } from "@/src/components/Breadcrumb";
 import { ShareButtons } from "@/src/components/ShareButtons";
-import {
-  PlayStationButton,
-  StationPlayControls,
-} from "@/src/components/StationPlayControls";
-import { ShowAfterFailure } from "@/src/components/ShowAfterFailure";
+import { StationPlayControls } from "@/src/components/StationPlayControls";
 import { StationArtwork } from "@/src/components/StationArtwork";
 import {
   formatDataPerHour,
   formatStreamCost,
   getStationWebsite,
-  isInsecureOnly,
 } from "@/src/lib/stream";
 import { StationGrid } from "@/src/components/StationGrid";
 import {
@@ -41,7 +36,6 @@ import {
   getStationLanguage,
   isBlockedStation,
   parseStationTags,
-  type Station,
 } from "@/src/lib/station";
 import {
   GENRES,
@@ -235,13 +229,10 @@ export default async function StationPage({ params }: PageProps) {
       ]),
     ).values(),
   ];
-  const queueFor = (item: Station) =>
-    getGenreQueue(item, nearbyStations) ?? [
-      item,
-      ...relatedStations.filter(
-        (other) => other.stationuuid !== item.stationuuid,
-      ),
-    ];
+  const queue = getGenreQueue(station, nearbyStations) ?? [
+    station,
+    ...relatedStations,
+  ];
   const browseLinks = [
     ...GENRES.filter((genre) => stationMatchesGenre(station, genre)).map(
       (genre) => ({ href: `/genre/${genre.slug}`, label: genre.label }),
@@ -258,10 +249,6 @@ export default async function StationPage({ params }: PageProps) {
   const faqs = buildStationFaqs(station);
   const frequencies = getConfirmedFrequencies(station);
   const website = getStationWebsite(station);
-  const insecureOnly = isInsecureOnly(station);
-  const playableAlternative = insecureOnly
-    ? relatedStations.find((item) => !isInsecureOnly(item))
-    : undefined;
 
   const breadcrumbItems = [
     { label: "Home", href: "/" },
@@ -352,30 +339,9 @@ export default async function StationPage({ params }: PageProps) {
             <div className="col-span-2 max-sm:order-1">
               <StationPlayControls
                 station={station}
-                queue={queueFor(station)}
+                queue={queue}
               />
             </div>
-            {/* Many of these play anyway: the player tries https first. */}
-            {insecureOnly ? (
-              <ShowAfterFailure stationId={station.stationuuid}>
-                <p className="col-span-2 max-w-xl rounded-2xl max-sm:order-3 border border-[var(--warm)]/30 bg-[var(--warm-soft)] px-4 py-3 text-sm text-[var(--text)]">
-                  This station didn&apos;t play. It is listed with a plain http
-                  link, which browsers block inside secure sites like this one.
-                  {playableAlternative ? (
-                    <>
-                      {" "}Try a similar station that plays here:
-                      <span className="mt-3 block">
-                        <PlayStationButton
-                          station={playableAlternative}
-                          queue={queueFor(playableAlternative)}
-                          place="http_only_alternative"
-                        />
-                      </span>
-                    </>
-                  ) : null}
-                </p>
-              </ShowAfterFailure>
-            ) : null}
             <div className="col-span-2 max-sm:order-3">
               <ShareButtons title={displayName} url={stationUrl} />
             </div>

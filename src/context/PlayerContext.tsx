@@ -807,7 +807,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         setIsBuffering(false);
         if (isInsecureOnly(station)) {
           setErrorMessage(
-            "This station only streams over a plain http link, which browsers block inside secure sites.",
+            "This station only streams over a plain http link, which browsers block here. Play live on its page opens it in a new tab.",
           );
         } else {
           setErrorMessage(
