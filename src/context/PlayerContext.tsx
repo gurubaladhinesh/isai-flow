@@ -31,7 +31,6 @@ import {
   trackEvent,
   type PlayErrorReason,
 } from "@/src/lib/analytics";
-import { getStreamUrl } from "@/src/lib/playlist";
 import { getStreamCandidates, isHlsStream, isInsecureOnly } from "@/src/lib/stream";
 import { STATION_DEFAULT_ARTWORK } from "@/src/components/StationArtwork";
 import { checkStream } from "@/src/lib/stream-check";
@@ -384,8 +383,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const volumeRef = useRef(DEFAULT_VOLUME);
   const stallTimerRef = useRef<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  // For http-only stations: the stream plays when opened in its own tab.
-  const [errorStreamUrl, setErrorStreamUrl] = useState<string | null>(null);
   const [queueLength, setQueueLength] = useState(0);
   const [shuffle, setShuffleState] = useState(false);
   const shuffleRef = useRef(false);
@@ -459,15 +456,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   useEffect(() => {
     if (!errorMessage) return;
-    const timeoutId = window.setTimeout(
-      () => {
-        setErrorMessage(null);
-        setErrorStreamUrl(null);
-      },
-      errorStreamUrl ? 12000 : 6000,
-    );
+    const timeoutId = window.setTimeout(() => setErrorMessage(null), 6000);
     return () => window.clearTimeout(timeoutId);
-  }, [errorMessage, errorStreamUrl]);
+  }, [errorMessage]);
 
   const beginPendingPlay = useCallback((station: Station, source: string) => {
     pendingPlayRef.current = { station, source, startedAt: Date.now() };
@@ -687,7 +678,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setErrorMessage(
         "Lost the connection to this station. Press play to try again.",
       );
-      setErrorStreamUrl(null);
     }, RECONNECT_CLOCK_MS);
     return () => window.clearInterval(intervalId);
   }, [
@@ -811,14 +801,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           setErrorMessage(
             "This station only streams over a plain http link, which browsers block inside secure sites.",
           );
-          setErrorStreamUrl(getStreamUrl(station));
         } else {
           setErrorMessage(
             randomRef.current
               ? "None of the stations tried are responding. Please try again."
               : `${getStationDisplayName(station.name)} isn’t responding. Please try again.`,
           );
-          setErrorStreamUrl(null);
         }
         return;
       }
@@ -1137,7 +1125,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setCurrentStation(station);
       setIsPlaying(true);
       setErrorMessage(null);
-      setErrorStreamUrl(null);
 
       // A surprise is added once it plays: ten that fail in a row would
       // otherwise push out the whole history.
@@ -1340,7 +1327,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     unlockKeepAlive();
     setIsPlaying(true);
     setErrorMessage(null);
-    setErrorStreamUrl(null);
     // Reload so a live stream resumes at "now", not where it was paused.
     void loadStream(station, attemptRef.current);
   }, [
@@ -1857,23 +1843,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           className="pointer-events-none fixed inset-x-4 bottom-28 z-[60] mx-auto max-w-sm rounded-xl border border-[var(--danger)]/40 bg-[#fdf0ee]/95 px-4 py-3 text-center text-sm text-[#8a2c1e] shadow-lg backdrop-blur-md sm:bottom-32"
         >
           {errorMessage}
-          {errorStreamUrl ? (
-            <a
-              href={errorStreamUrl}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              onClick={() =>
-                currentStation &&
-                trackEvent("stream_open_new_tab", {
-                  ...stationEventParams(currentStation),
-                  place: "player",
-                })
-              }
-              className="pointer-events-auto mt-2 block font-semibold text-[var(--accent-bright)] underline underline-offset-2"
-            >
-              Open the stream in a new tab
-            </a>
-          ) : null}
         </div>
       ) : notice ? (
         <div

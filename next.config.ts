@@ -4,6 +4,12 @@ import type { NextConfig } from "next";
 // image through this site's Vercel quota. Remote station logos are rendered
 // with `unoptimized` instead (see StationArtwork).
 const nextConfig: NextConfig = {
+  async redirects() {
+    // Pages that listed stream URLs, removed; old links go to the home page.
+    return ["/tamil-fm-radio-stream-links", "/tamil-radio-stations.m3u"].map(
+      (source) => ({ source, destination: "/", permanent: true }),
+    );
+  },
   async headers() {
     return [
       {

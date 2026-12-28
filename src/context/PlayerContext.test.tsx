@@ -514,7 +514,7 @@ describe("when a stream fails", () => {
     expect(player.errorMessage).toMatch(/isn’t responding/);
   });
 
-  it("explains http-only stations and links to the raw stream", async () => {
+  it("explains http-only stations without showing the stream link", async () => {
     setup();
     defaultOutcome = "NotSupportedError";
 
@@ -527,10 +527,7 @@ describe("when a stream fails", () => {
     await advance(1_500);
 
     expect(player.errorMessage).toMatch(/plain http link/);
-    const link = screen.getByRole("link", {
-      name: "Open the stream in a new tab",
-    });
-    expect(link.getAttribute("href")).toBe("http://only-http.example/live");
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("clears the error once another station is chosen", async () => {

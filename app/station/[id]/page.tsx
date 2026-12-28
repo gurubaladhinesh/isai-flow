@@ -17,10 +17,10 @@ import {
   StationPlayControls,
 } from "@/src/components/StationPlayControls";
 import { StationArtwork } from "@/src/components/StationArtwork";
-import { StreamLink } from "@/src/components/StreamLink";
 import {
   formatDataPerHour,
   formatStreamCost,
+  getStationWebsite,
   isInsecureOnly,
 } from "@/src/lib/stream";
 import { StationGrid } from "@/src/components/StationGrid";
@@ -237,6 +237,7 @@ export default async function StationPage({ params }: PageProps) {
   const stationUrl = `${SITE_URL}${stationPath}`;
   const faqs = buildStationFaqs(station);
   const frequencies = getConfirmedFrequencies(station);
+  const website = getStationWebsite(station);
   const insecureOnly = isInsecureOnly(station);
   const playableAlternative = insecureOnly
     ? relatedStations.find((item) => !isInsecureOnly(item))
@@ -337,18 +338,11 @@ export default async function StationPage({ params }: PageProps) {
             {insecureOnly ? (
               <p className="col-span-2 max-w-xl rounded-2xl max-sm:order-3 border border-[var(--warm)]/30 bg-[var(--warm-soft)] px-4 py-3 text-sm text-[var(--text)]">
                 This station only streams over a plain http link, which
-                browsers block inside secure sites like this one. If it
-                doesn&apos;t play here, use{" "}
-                <a
-                  href="#stream-link"
-                  className="font-semibold text-[var(--warm)] underline underline-offset-2"
-                >
-                  Open stream in a new tab
-                </a>{" "}
-                below.
+                browsers block inside secure sites like this one, so it may
+                not play here.
                 {playableAlternative ? (
                   <>
-                    {" "}Or listen to a similar station that plays here:
+                    {" "}Try a similar station that plays here:
                     <span className="mt-3 block">
                       <PlayStationButton
                         station={playableAlternative}
@@ -422,7 +416,7 @@ export default async function StationPage({ params }: PageProps) {
             </dd>
           </div>
         </dl>
-        {browseLinks.length > 0 || station.homepage ? (
+        {browseLinks.length > 0 || website ? (
           <div className="mt-6 flex flex-wrap gap-2 border-t border-[var(--border)] pt-6">
             {browseLinks.map((link) => (
               <Link
@@ -433,9 +427,9 @@ export default async function StationPage({ params }: PageProps) {
                 {link.label}
               </Link>
             ))}
-            {/^https?:\/\//.test(station.homepage) ? (
+            {website ? (
               <a
-                href={station.homepage}
+                href={website}
                 target="_blank"
                 rel="noopener noreferrer nofollow"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-ink/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
@@ -447,30 +441,6 @@ export default async function StationPage({ params }: PageProps) {
           </div>
         ) : null}
       </section>
-
-      {station.url_resolved || station.url ? (
-        <section
-          id="stream-link"
-          className="scroll-mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"
-        >
-          <h2 className="font-display text-lg font-semibold text-[var(--text)]">
-            {displayName} stream URL
-          </h2>
-          <p className="mt-2 mb-4 text-sm text-[var(--muted)]">
-            The direct link to the live stream. Paste it into VLC, a car or
-            smart-speaker app, or any player that accepts a stream address.
-            Want every station at once?{" "}
-            <Link
-              href="/tamil-fm-radio-stream-links"
-              className="text-[var(--accent-bright)] underline underline-offset-2"
-            >
-              See all Tamil FM stream links
-            </Link>
-            .
-          </p>
-          <StreamLink station={station} />
-        </section>
-      ) : null}
 
       <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h2 className="font-display text-lg font-semibold text-[var(--text)]">

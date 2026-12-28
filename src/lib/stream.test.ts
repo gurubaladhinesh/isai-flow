@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getStreamUrl } from "@/src/lib/playlist";
 import {
   fixStreamUrl,
   formatDataPerHour,
+  getStationWebsite,
   formatStreamCost,
   isLowDataStation,
   getStreamCandidates,
@@ -88,10 +88,20 @@ describe("fixStreamUrl", () => {
       expect(fixStreamUrl(url)).toBe(url);
     }
   });
+});
 
-  it("is used for the link people copy and open", () => {
-    const station = makeStation({ url_resolved: "http://a.example:9038/" });
-    expect(getStreamUrl(station)).toBe("http://a.example:9038/;");
+describe("getStationWebsite", () => {
+  const url = "https://a.example/live?token=1";
+
+  it("returns a real website", () => {
+    const homepage = "https://a.example/";
+    expect(getStationWebsite(makeStation({ url, homepage }))).toBe(homepage);
+  });
+
+  it("hides a homepage that is the stream itself", () => {
+    for (const homepage of [url, "http://A.example/live/", "", "a.example"]) {
+      expect(getStationWebsite(makeStation({ url, homepage }))).toBe("");
+    }
   });
 });
 

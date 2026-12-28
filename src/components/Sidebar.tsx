@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Clock, Heart, Info, Library, Link2 } from "lucide-react";
+import { BookOpen, Clock, Heart, Info, Library } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { InstallAppButton } from "@/src/components/InstallApp";
 import { getStationUrl } from "@/src/lib/slug";
@@ -122,18 +122,6 @@ export function Sidebar() {
         >
           <BookOpen className="h-4 w-4" />
           <span>Guides</span>
-        </Link>
-        <Link
-          href="/tamil-fm-radio-stream-links"
-          prefetch={false}
-          className={`flex min-h-10 w-full items-center gap-2 rounded-lg short:min-h-8 short:py-1 px-2.5 py-2 text-sm font-medium transition ${
-            pathname.startsWith("/tamil-fm-radio-stream-links")
-              ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
-              : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
-          }`}
-        >
-          <Link2 className="h-4 w-4" />
-          <span>Stream links</span>
         </Link>
         <Link
           href="/about"
