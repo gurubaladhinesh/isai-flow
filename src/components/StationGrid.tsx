@@ -2,7 +2,7 @@
 
 import { forwardRef, memo, useCallback } from "react";
 import Link from "next/link";
-import { Heart, CirclePlay } from "lucide-react";
+import { CirclePlay, ExternalLink, Heart } from "lucide-react";
 import type { Station } from "@/src/lib/station";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { getGenreQueue } from "@/src/lib/categories";
@@ -38,7 +38,9 @@ const StationTile = memo(
     { station, isCurrent, isPlaying, onPlay, priority },
     ref,
   ) {
-  const { toggleFavorite, isFavorite } = usePlayer();
+  const { toggleFavorite, isFavorite, opensInTab } = usePlayer();
+  const external = opensInTab(station);
+  const Icon = external ? ExternalLink : CirclePlay;
   const favorited = isFavorite(station.stationuuid);
   const displayName = getStationDisplayName(station.name);
 
@@ -71,9 +73,9 @@ const StationTile = memo(
             e.stopPropagation();
             onPlay();
           }}
-          aria-label={`Play ${displayName}`}
+          aria-label={`Play ${displayName}${external ? " (opens in a new tab)" : ""}`}
         >
-          <CirclePlay className="h-10 w-10 text-[var(--accent-bright)] drop-shadow-lg [@media(hover:none)]:h-8 [@media(hover:none)]:w-8 [@media(hover:none)]:rounded-full [@media(hover:none)]:bg-black/60" />
+          <Icon className="h-10 w-10 text-[var(--accent-bright)] drop-shadow-lg [@media(hover:none)]:h-8 [@media(hover:none)]:w-8 [@media(hover:none)]:rounded-full [@media(hover:none)]:bg-black/60" />
         </button>
 
         <button

@@ -14,6 +14,7 @@ vi.mock("@/src/context/PlayerContext", () => ({
     togglePlay: vi.fn(),
     toggleFavorite: vi.fn(),
     isFavorite: () => false,
+    opensInTab: () => false,
     currentStation: null,
     isPlaying: false,
     isCued: false,

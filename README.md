@@ -33,7 +33,7 @@ Isai Flow is a single-page **Tamil internet radio** web app built with **Next.js
   - Reconnects by itself when the internet drops: it checks for a connection every half second and resumes as soon as it is back. A short tone plays if the radio goes quiet. During an outage an inaudible loop keeps the page running, so a phone can reconnect in the background
   - Cast / AirPlay button to play on a TV or speaker, where the browser supports it
   - Automatic fallback to a station's other stream URL, https upgrade for http streams, and a 20 s limit to start playing, with a message after 5 s (a surprise tries up to 10 stations, waiting 5 s for the first and 0.2 s less for each further one)
-  - When a station that only streams over http fails, **Play live** on its page becomes a link that opens the stream in its own tab
+  - When a station that only streams over http fails, every play button for it opens the stream in a new tab instead
   - Plays are reported to Radio Browser so its popularity ranking stays accurate
 - Favorites and recently played, saved on the device.
 - Station pages with share buttons, FAQs, structured data and related stations.

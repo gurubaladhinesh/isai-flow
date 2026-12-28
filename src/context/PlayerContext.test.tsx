@@ -530,6 +530,40 @@ describe("when a stream fails", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("opens an http-only station that failed in a new tab, from any play button", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    setup();
+    const http = "http://only-http.example/live";
+    const station = makeStation({ url_resolved: http, url: http });
+    const other = makeStation();
+    expect(player.opensInTab(station)).toBe(false);
+
+    defaultOutcome = "NotSupportedError";
+    await play(station);
+    await advance(1_500);
+    expect(open).not.toHaveBeenCalled();
+    expect(player.opensInTab(station)).toBe(true);
+
+    // The player bar and the Space key.
+    act(() => player.togglePlay());
+    expect(open).toHaveBeenLastCalledWith(http, "_blank", "noopener,noreferrer");
+    expect(player.errorMessage).toBeNull();
+
+    // A list, while another station plays: that one stops.
+    defaultOutcome = "start";
+    await play(other);
+    expect(player.isPlaying).toBe(true);
+    await play(station);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(player.isPlaying).toBe(false);
+    expect(player.currentStation).toEqual(other);
+
+    // A station with an https link never does.
+    act(() => markStationFailed(other.stationuuid));
+    expect(player.opensInTab(other)).toBe(false);
+    open.mockRestore();
+  });
+
   it("clears the error once another station is chosen", async () => {
     setup();
     defaultOutcome = "NotSupportedError";
@@ -922,7 +956,7 @@ describe("stations that failed", () => {
     defaultOutcome = "NotSupportedError";
     const [a, b] = [makeStation(), makeStation()];
     await play(a, [a, b]);
-    await advance(10_000);
+    await advance(5_000);
     expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
     expect(player.errorMessage).not.toBeNull();
     expect(readFailedIds()).toBe(a.stationuuid);
@@ -941,7 +975,7 @@ describe("stations that failed", () => {
     setup();
     defaultOutcome = "NotSupportedError";
     act(() => player.playRandom([makeStation(), makeStation(), makeStation()]));
-    await advance(10_000);
+    await advance(5_000);
     expect(player.errorMessage).not.toBeNull();
     expect(readFailedIds()).toBe("");
   });

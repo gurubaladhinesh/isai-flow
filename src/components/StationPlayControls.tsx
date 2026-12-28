@@ -1,20 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import { CirclePause, CirclePlay, ExternalLink, Heart } from "lucide-react";
-import { stationEventParams, trackEvent } from "@/src/lib/analytics";
-import {
-  readFailedIds,
-  subscribeFailedStations,
-} from "@/src/lib/failed-stations";
-import { fixStreamUrl, isInsecureOnly } from "@/src/lib/stream";
 import type { Station } from "@/src/lib/station";
 import { usePlayer } from "@/src/context/PlayerContext";
-
-const readNoFailedIds = () => "";
-
-const PLAY_BUTTON =
-  "inline-flex min-h-12 items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--accent)]/20 transition hover:bg-[var(--accent-bright)]";
 
 export function StationPlayControls({
   station,
@@ -33,6 +22,7 @@ export function StationPlayControls({
     isPlaying,
     toggleFavorite,
     isFavorite,
+    opensInTab,
   } = usePlayer();
 
   // Put this station in the player bar, so its play button (often the only
@@ -50,24 +40,7 @@ export function StationPlayControls({
   const isCurrent = currentStation?.stationuuid === station.stationuuid;
   const favorited = isFavorite(station.stationuuid);
 
-  // Browsers block plain http audio on a secure page, but play it in a tab of
-  // its own. Most of these stations also play here over https, so the button
-  // only becomes a link once that has failed.
-  const failedIds = useSyncExternalStore(
-    subscribeFailedStations,
-    readFailedIds,
-    readNoFailedIds,
-  );
-  const opensInTab =
-    isInsecureOnly(station) &&
-    failedIds.split(",").includes(station.stationuuid) &&
-    !(isCurrent && isPlaying);
-
-  const handleOpenTab = () => {
-    // Another station would play over the one in the new tab.
-    if (isPlaying) togglePlay();
-    trackEvent("stream_open_new_tab", stationEventParams(station));
-  };
+  const external = opensInTab(station) && !(isCurrent && isPlaying);
 
   const handlePlay = () => {
     if (isCurrent && !isCued) {
@@ -79,34 +52,32 @@ export function StationPlayControls({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {opensInTab ? (
-        <a
-          href={fixStreamUrl(station.url_resolved || station.url)}
-          target="_blank"
-          rel="noopener noreferrer nofollow"
-          onClick={handleOpenTab}
-          className={PLAY_BUTTON}
-        >
-          <ExternalLink className="h-5 w-5" />
-          <span>
-            Play live<span className="sr-only"> (opens in a new tab)</span>
-          </span>
-        </a>
-      ) : (
-        <button type="button" onClick={handlePlay} className={PLAY_BUTTON}>
-          {isCurrent && isPlaying ? (
-            <>
-              <CirclePause className="h-5 w-5" />
-              <span>Pause</span>
-            </>
-          ) : (
-            <>
+      <button
+        type="button"
+        onClick={handlePlay}
+        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--accent)]/20 transition hover:bg-[var(--accent-bright)]"
+      >
+        {isCurrent && isPlaying ? (
+          <>
+            <CirclePause className="h-5 w-5" />
+            <span>Pause</span>
+          </>
+        ) : (
+          <>
+            {external ? (
+              <ExternalLink className="h-5 w-5" />
+            ) : (
               <CirclePlay className="h-5 w-5" />
-              <span>Play live</span>
-            </>
-          )}
-        </button>
-      )}
+            )}
+            <span>
+              Play live{" "}
+              {external ? (
+                <span className="sr-only">(opens in a new tab)</span>
+              ) : null}
+            </span>
+          </>
+        )}
+      </button>
 
       <button
         type="button"

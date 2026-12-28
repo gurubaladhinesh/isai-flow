@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   Cast,
+  ExternalLink,
   Heart,
   Pause,
   Play,
@@ -147,6 +148,7 @@ export function PlayerBar() {
     setVolume,
     toggleFavorite,
     isFavorite,
+    opensInTab,
   } = usePlayer();
   const [showMobileVolume, setShowMobileVolume] = useState(false);
   const mobileVolumeRef = useDismiss(showMobileVolume, () =>
@@ -177,11 +179,15 @@ export function PlayerBar() {
   const displayName = currentStation
     ? getStationDisplayName(currentStation.name)
     : null;
+  const external =
+    currentStation !== null && !isPlaying && opensInTab(currentStation);
   const playLabel = !currentStation
     ? "Play a station"
     : isPlaying
       ? "Pause"
-      : "Play";
+      : external
+        ? "Play in a new tab"
+        : "Play";
   const favorited = currentStation
     ? isFavorite(currentStation.stationuuid)
     : false;
@@ -310,6 +316,8 @@ export function PlayerBar() {
           >
             {isPlaying ? (
               <Pause className="h-5 w-5 fill-current" />
+            ) : external ? (
+              <ExternalLink className="h-5 w-5" />
             ) : (
               <Play className="h-5 w-5 translate-x-0.5 fill-current" />
             )}
