@@ -16,6 +16,7 @@ import {
   PlayStationButton,
   StationPlayControls,
 } from "@/src/components/StationPlayControls";
+import { ShowAfterFailure } from "@/src/components/ShowAfterFailure";
 import { StationArtwork } from "@/src/components/StationArtwork";
 import {
   formatDataPerHour,
@@ -354,24 +355,26 @@ export default async function StationPage({ params }: PageProps) {
                 queue={queueFor(station)}
               />
             </div>
+            {/* Many of these play anyway: the player tries https first. */}
             {insecureOnly ? (
-              <p className="col-span-2 max-w-xl rounded-2xl max-sm:order-3 border border-[var(--warm)]/30 bg-[var(--warm-soft)] px-4 py-3 text-sm text-[var(--text)]">
-                This station only streams over a plain http link, which
-                browsers block inside secure sites like this one, so it may
-                not play here.
-                {playableAlternative ? (
-                  <>
-                    {" "}Try a similar station that plays here:
-                    <span className="mt-3 block">
-                      <PlayStationButton
-                        station={playableAlternative}
-                        queue={queueFor(playableAlternative)}
-                        place="http_only_alternative"
-                      />
-                    </span>
-                  </>
-                ) : null}
-              </p>
+              <ShowAfterFailure stationId={station.stationuuid}>
+                <p className="col-span-2 max-w-xl rounded-2xl max-sm:order-3 border border-[var(--warm)]/30 bg-[var(--warm-soft)] px-4 py-3 text-sm text-[var(--text)]">
+                  This station didn&apos;t play. It is listed with a plain http
+                  link, which browsers block inside secure sites like this one.
+                  {playableAlternative ? (
+                    <>
+                      {" "}Try a similar station that plays here:
+                      <span className="mt-3 block">
+                        <PlayStationButton
+                          station={playableAlternative}
+                          queue={queueFor(playableAlternative)}
+                          place="http_only_alternative"
+                        />
+                      </span>
+                    </>
+                  ) : null}
+                </p>
+              </ShowAfterFailure>
             ) : null}
             <div className="col-span-2 max-sm:order-3">
               <ShareButtons title={displayName} url={stationUrl} />
