@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { getStationUrl } from "@/src/lib/slug";
-import { formatDataPerHour } from "@/src/lib/stream";
+import { formatDataPerHour, isInsecureOnly } from "@/src/lib/stream";
 import {
   getStationDisplayName,
   getStationLanguage,
@@ -171,7 +171,9 @@ export function PlayerBar() {
           ? "Connecting…"
         : isPlaying
           ? "Live"
-          : "Paused";
+          : isInsecureOnly(currentStation)
+            ? "Opened in a new tab"
+            : "Paused";
 
   const stationHref = currentStation ? getStationUrl(currentStation) : undefined;
   const displayName = currentStation

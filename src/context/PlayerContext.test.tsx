@@ -331,7 +331,7 @@ describe("stations that only stream over http", () => {
     );
     expect(playedSources).toEqual([other.url_resolved]);
     expect(player.isPlaying).toBe(false);
-    expect(player.currentStation).toEqual(other);
+    expect(player.currentStation).toEqual(station);
     expect(player.errorMessage).toBeNull();
     expect(player.recentStations[0].stationuuid).toBe(station.stationuuid);
   });
@@ -345,17 +345,33 @@ describe("stations that only stream over http", () => {
     expect(player.isPlaying).toBe(false);
   });
 
-  it("are passed over by next, previous and surprises that move on", async () => {
+  it("open on next and previous, which then go on from there", async () => {
     setup();
     const [a, b] = [makeStation(), makeStation()];
     await play(a, [a, station, b]);
     act(() => player.playNext());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(player.isPlaying).toBe(false);
+    act(() => player.playNext());
     expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+    expect(player.isPlaying).toBe(true);
+    act(() => player.playPrevious());
+    expect(open).toHaveBeenCalledTimes(2);
     act(() => player.playPrevious());
     expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+  });
+
+  it("are passed over by next on a lock screen, and by surprises", async () => {
+    setup();
+    const [a, b] = [makeStation(), makeStation()];
+    await play(a, [a, station, b]);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    act(() => player.playNext());
+    expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+    hidden.mockRestore();
 
     defaultOutcome = "NotSupportedError";
-    act(() => player.playRandom([station, b]));
+    act(() => player.playRandom([station, a]));
     await advance(5_000);
     expect(open).not.toHaveBeenCalled();
   });

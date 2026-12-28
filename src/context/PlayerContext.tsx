@@ -1124,8 +1124,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const openInTab = useCallback(
     (station: Station) => {
       // The station playing here would play over the one in the new tab.
-      if (isPlayingRef.current) stopPlayback();
+      stopPlayback();
       randomRef.current = null;
+      // Next and previous go on from this station.
+      currentStationRef.current = station;
+      setCurrentStation(station);
       setErrorMessage(null);
       addToRecent(station);
       trackEvent("stream_open_new_tab", stationEventParams(station));
@@ -1140,10 +1143,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   const startStation = useCallback(
     (station: Station, queue?: Station[], source?: string) => {
-      if (isInsecureOnly(station)) {
-        openInTab(station);
-        return;
-      }
       unlockCues();
       unlockKeepAlive();
       cuedRef.current = false;
@@ -1156,6 +1155,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         queueRef.current = [station];
       }
       setQueueLength(queueRef.current.length);
+
+      if (isInsecureOnly(station)) {
+        openInTab(station);
+        return;
+      }
 
       if (
         currentStationRef.current?.stationuuid === station.stationuuid &&
@@ -1218,7 +1222,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     // listener's selection has nothing else, never when moving on by itself.
     const playable = untried.filter((item) => !isInsecureOnly(item));
     const choices =
-      playable.length > 0 || random.tried.size > 0 ? playable : untried;
+      playable.length > 0 || random.tried.size > 0 || document.hidden
+        ? playable
+        : untried;
     if (choices.length === 0) return false;
     const pick = choices[Math.floor(Math.random() * choices.length)];
     random.tried.add(pick.stationuuid);
@@ -1386,6 +1392,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       return;
     }
 
+    if (isInsecureOnly(station)) {
+      openInTab(station);
+      return;
+    }
+
     // A retry of a station that has not played yet is a new attempt; a
     // resume after listening is not.
     if (!reportedRef.current.has(station.stationuuid)) {
@@ -1400,6 +1411,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   }, [
     beginPendingPlay,
     loadStream,
+    openInTab,
     setIsPlaying,
     startRandom,
     startStation,
@@ -1450,12 +1462,13 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           item.stationuuid === currentStationRef.current?.stationuuid ||
           !isNonHinduReligious(item),
       );
-      // Never lands on an http-only station, which would open a new tab.
+      // http-only stations open a new tab, which is no use on a lock screen.
       const queue = (
         suggestable.length > 1 ? suggestable : queueRef.current
       ).filter(
         (item) =>
           item.stationuuid === currentStationRef.current?.stationuuid ||
+          !document.hidden ||
           !isInsecureOnly(item),
       );
       if (queue.length < 2) return;
