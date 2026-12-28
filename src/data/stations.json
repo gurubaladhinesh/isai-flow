@@ -80,6 +80,16 @@
     "state": "Tamil Nādu"
   },
   {
+    "slug": "afroglobe-radio-24-7",
+    "name": "AfroGlobe Radio 24/7",
+    "ids": [
+      "dcedbc82-2efa-41fd-a00a-413ae378e106"
+    ],
+    "stream": "https://afro-radio.afroglobe.workers.dev/radio.mp3",
+    "country": "Sri Lanka",
+    "state": "Western Province"
+  },
+  {
     "slug": "air-karaikal",
     "name": "Air Karaikal",
     "ids": [
@@ -106,6 +116,16 @@
       "438f7cd3-898c-4ba4-837d-3a8ab6808ebf"
     ],
     "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio126/chunklist.m3u8",
+    "country": "India",
+    "state": "Tamil Nādu"
+  },
+  {
+    "slug": "air-nagercoil",
+    "name": "AIR Nagercoil",
+    "ids": [
+      "28509e6b-a9be-4bda-afb5-1dc88e168d0d"
+    ],
+    "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio129/chunklist.m3u8",
     "country": "India",
     "state": "Tamil Nādu"
   },
@@ -492,6 +512,16 @@
     "state": ""
   },
   {
+    "slug": "dindigul-city-fm",
+    "name": "Dindigul City FM",
+    "ids": [
+      "6e8bd1fb-e1af-4eb5-ab0b-59b8c8aec219"
+    ],
+    "stream": "https://cast6.asurahosting.com/proxy/dglradio/stream",
+    "country": "India",
+    "state": ""
+  },
+  {
     "slug": "e7th-fm",
     "name": "E7th FM",
     "ids": [
@@ -758,6 +788,16 @@
     "state": ""
   },
   {
+    "slug": "isai-thentral-tamil-radio",
+    "name": "Isai Thentral Tamil Radio",
+    "ids": [
+      "2dfaac86-0660-4bcc-9fc5-18f5461bddd3"
+    ],
+    "stream": "https://stream.zeno.fm/bduvrqyn54zuv",
+    "country": "India",
+    "state": ""
+  },
+  {
     "slug": "isaiolifm",
     "name": "isaiolifm",
     "ids": [
@@ -832,6 +872,16 @@
     "state": "Tamil Nādu"
   },
   {
+    "slug": "kathiravan-fm",
+    "name": "Kathiravan FM",
+    "ids": [
+      "97b34043-7123-48c6-abd5-2aec5b6d4100"
+    ],
+    "stream": "https://stream.zeno.fm/vpwo88xewgyuv",
+    "country": "India",
+    "state": ""
+  },
+  {
     "slug": "kingfmtamil",
     "name": "Kingfmtamil",
     "ids": [
@@ -840,6 +890,16 @@
     "stream": "https://stream-175.surfernetwork.com/c3t0zfhxrkxvv?zt=eyJhbGciOiJIUzI1NiJ9.eyJzdHJlYW0iOiJjM3QwemZoeHJreHZ2IiwiaG9zdCI6InN0cmVhbS0xNzUuc3VyZmVybmV0d29yay5jb20iLCJydHRsIjo1LCJqdGkiOiJGb3FWbDdKb1JmaUdUUnM1VWFHSVl3IiwiaWF0IjoxNzk4MDQzODE4LCJleHAiOjE3OTgwNDM4Nzh9.bqyIyZNdLD6gk6D9Cw0mhGLxgJds2v9qT4OcnKD7h2g",
     "country": "Sri Lanka",
     "state": "Ampara"
+  },
+  {
+    "slug": "kodairagam-fm",
+    "name": "Kodairagam FM",
+    "ids": [
+      "7f473c4f-f21a-4100-ae71-ea9a28ce858e"
+    ],
+    "stream": "https://server1.mahamediacast.com/proxy/kodairagam/stream",
+    "country": "India",
+    "state": ""
   },
   {
     "slug": "ks-chitra",
@@ -986,6 +1046,16 @@
     "state": ""
   },
   {
+    "slug": "mmi-catholic-media-st-xavier-province",
+    "name": "mmi catholic media St. Xavier Province",
+    "ids": [
+      "13a54b68-8721-4a7d-86ae-3a692c54ec9c"
+    ],
+    "stream": "https://165.22.217.209:8010/radio.mp3",
+    "country": "India",
+    "state": "Tamil Nādu"
+  },
+  {
     "slug": "mohan-radio",
     "name": "Mohan Radio",
     "ids": [
@@ -1056,6 +1126,16 @@
     "state": ""
   },
   {
+    "slug": "naan-fm",
+    "name": "NAAN FM",
+    "ids": [
+      "eaa818b9-4c42-49ee-a099-26a773cadf19"
+    ],
+    "stream": "https://naanfm-prabak78.radioca.st/stream",
+    "country": "India",
+    "state": ""
+  },
+  {
     "slug": "nakshatraradio",
     "name": "nakshatraradio",
     "ids": [
@@ -1072,6 +1152,16 @@
       "afce9fca-ab37-43aa-b469-da8deedc87d7"
     ],
     "stream": "https://nanbanfm-unicast2u.radioca.st/stream",
+    "country": "India",
+    "state": ""
+  },
+  {
+    "slug": "natham-city-fm",
+    "name": "Natham City FM",
+    "ids": [
+      "4290176b-b96b-49ed-8d0b-4895cd16dd43"
+    ],
+    "stream": "https://server1.mahamediacast.com/proxy/nathamcityfm/stream",
     "country": "India",
     "state": ""
   },
@@ -1243,6 +1333,16 @@
     ],
     "stream": "https://stream.punnagaivaanoli.com/live/",
     "country": "Sri Lanka",
+    "state": ""
+  },
+  {
+    "slug": "radio-beat-love",
+    "name": "Radio Beat Love",
+    "ids": [
+      "74339c8d-ed7d-463e-ab33-42492b33e4f5"
+    ],
+    "stream": "https://listen.openstream.co/5770/audio",
+    "country": "India",
     "state": ""
   },
   {
@@ -1449,6 +1549,16 @@
     "stream": "https://soundbox.hashnix.club/radio.mp3",
     "country": "The United States Of America",
     "state": ""
+  },
+  {
+    "slug": "ss-radio-natham",
+    "name": "SS Radio Natham",
+    "ids": [
+      "415d620c-c155-4f12-a578-4a8aec745e76"
+    ],
+    "stream": "https://cast6.asurahosting.com/proxy/ssradio/stream",
+    "country": "India",
+    "state": "Tamil Nādu"
   },
   {
     "slug": "star-fm-srilanka",
@@ -1691,6 +1801,16 @@
     "state": ""
   },
   {
+    "slug": "tamil-panpalai-africa",
+    "name": "Tamil Panpalai Africa",
+    "ids": [
+      "362476cb-0152-46ed-9566-8e73451f0ebb"
+    ],
+    "stream": "https://tamilpanpalai.radioca.st/afr",
+    "country": "The Democratic Republic Of The Congo",
+    "state": ""
+  },
+  {
     "slug": "tamil-panpalai-anz",
     "name": "Tamil Panpalai ANZ",
     "ids": [
@@ -1708,6 +1828,16 @@
     ],
     "stream": "https://serverkw.quran-uni.com:8008/;",
     "country": "Kuwait",
+    "state": ""
+  },
+  {
+    "slug": "tamil-top",
+    "name": "Tamil Top 100",
+    "ids": [
+      "8e15bd0d-a9e0-40d3-b71a-f44b548003f3"
+    ],
+    "stream": "https://stream.zeno.fm/1hwkbanbz3stv",
+    "country": "India",
     "state": ""
   },
   {
@@ -1811,6 +1941,16 @@
     "state": ""
   },
   {
+    "slug": "thamizhini-fm",
+    "name": "Thamizhini FM",
+    "ids": [
+      "50a81921-3d25-4355-9499-d1e7d6b83681"
+    ],
+    "stream": "https://fm.thamizhinifm.com/listen/thamizhinifm.com/radio.mp3",
+    "country": "India",
+    "state": ""
+  },
+  {
     "slug": "thandora-fm",
     "name": "Thandora FM",
     "ids": [
@@ -1841,6 +1981,16 @@
     "state": ""
   },
   {
+    "slug": "thedal-fm",
+    "name": "Thedal FM",
+    "ids": [
+      "a3031191-a031-48b9-aa64-b753832f4b77"
+    ],
+    "stream": "https://stream.zeno.fm/r0psth6htnhvv",
+    "country": "India",
+    "state": ""
+  },
+  {
     "slug": "thenaruvifm",
     "name": "thenaruvifm",
     "ids": [
@@ -1857,6 +2007,26 @@
       "fd815d55-ac80-4c70-9d40-ea8c7cdf77f4"
     ],
     "stream": "https://stream.zeno.fm/xzt706p3h2zuv",
+    "country": "India",
+    "state": ""
+  },
+  {
+    "slug": "theni-fm",
+    "name": "THENI FM",
+    "ids": [
+      "1381c2b3-a74b-4ec8-8435-b7782a8629a9"
+    ],
+    "stream": "https://server1.mahamediacast.com/proxy/thenifm/stream",
+    "country": "India",
+    "state": ""
+  },
+  {
+    "slug": "thenisai-tamil-thendral",
+    "name": "Thenisai Tamil Thendral",
+    "ids": [
+      "44d29025-5200-4214-af35-18a43887c89a"
+    ],
+    "stream": "https://stream.zeno.fm/n4lxbjvul4yvv",
     "country": "India",
     "state": ""
   },
