@@ -27,20 +27,19 @@ Isai Flow is a single-page **Tamil internet radio** web app built with **Next.js
 - The whole Tamil catalogue (~220 stations, found by language, tag and name) loads with the page: instant search, filters by genre and country, and a **Surprise me** button. The app never picks religious stations other than Hindu ones by itself (`canSuggest` in `src/lib/categories.ts`); they play when chosen from the list.
 - Genre pages (film songs, FM, retro, devotional, Carnatic, news, comedy) and location pages, matched on station names as well as tags.
 - Persistent player with:
-  - Play / pause, next / previous station, volume, and a heart to favorite the station that is playing
+  - Play / pause, next / previous station, volume, and a heart to favorite the station that is playing. Until a station is chosen, play on the home page starts one of the six suggested at the top, and next / previous stay with those; after picking one from the A–Z list or a station page they stay in its genre
   - Lock-screen, notification, car-display and headphone-button controls (Media Session API)
   - Shuffle: **Surprise me** turns it on, and until you pick a station yourself, ⏭ (in the app, the phone notification, a car's controls or headphones) plays another surprise station; ⏮ goes back
   - Reconnects by itself when the internet drops: it checks for a connection every half second and resumes as soon as it is back. A short tone plays if the radio goes quiet. During an outage an inaudible loop keeps the page running, so a phone can reconnect in the background
   - Cast / AirPlay button to play on a TV or speaker, where the browser supports it
   - Automatic fallback to a station's other stream URL, https upgrade for http streams, and a 20 s limit to start playing, with a message after 5 s (a surprise tries up to 10 stations, waiting 5 s for the first and 0.2 s less for each further one)
-  - For stations that only stream over http, a link to open the stream in its own tab
+  - A station that only streams over http, which browsers block on a secure page, opens in a new tab when played, also by next / previous (but not from the lock screen). Surprises pass over it. If its server also has https, save that address in `src/data/stations.json` and it plays here
   - Plays are reported to Radio Browser so its popularity ranking stays accurate
 - Favorites and recently played, saved on the device.
-- Station pages with share buttons, the stream URL (copy / open), FAQs, structured data and related stations.
-- A [stream links page](https://www.isaiflow.in/tamil-fm-radio-stream-links) listing every stream URL, with an M3U playlist for VLC and other players.
+- Station pages with share buttons, FAQs, structured data and related stations.
 - Short station URLs (`/station/hello-fm`) that never change: `src/data/stations.json` fixes each station's URL and name, whatever Radio Browser does. Older URLs with an ID redirect to them. A weekly workflow (`stations.yml`) opens a pull request with new stations, IDs and stream addresses; edit a new station's `slug` there before merging, never after.
 - Old links to stations that have left the directory show similar stations instead of a dead end.
-- Google Analytics events: `station_play`, `stream_link_copy`, `stream_open_new_tab`, `playlist_download`.
+- Google Analytics events: `station_play`, `stream_open_new_tab`.
 - Installable as an app (web manifest with PNG and maskable icons, a small service worker with an offline page). An **Install app** button in the menu and a dismissable banner keep offering it after the browser's own one-time prompt; on iPhone/iPad they show the Add to Home Screen steps.
 
 ## Local Development

@@ -4,7 +4,7 @@ import { memo, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { ChevronRight, Heart, Pause, Play } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
-import { getPrimaryGenre } from "@/src/lib/categories";
+import { getGenreQueue, getPrimaryGenre } from "@/src/lib/categories";
 import { getStationUrl } from "@/src/lib/slug";
 import {
   getStationDisplayName,
@@ -103,13 +103,17 @@ const DirectoryRow = memo(function DirectoryRow({
 
 /**
  * Every station, by first letter. A tap plays; the arrow opens the station's
- * page. Next/previous follow the list as shown.
+ * page. Next/previous then stay in the station's genre, or follow the list as
+ * shown when it has none.
  */
 export function StationDirectory({
   stations,
+  catalogue = stations,
   emptyMessage = "No stations match your search. Try another name, city or tag.",
 }: {
   stations: Station[];
+  /** Where stations of the same genre come from; defaults to `stations`. */
+  catalogue?: Station[];
   emptyMessage?: string;
 }) {
   const {
@@ -132,9 +136,17 @@ export function StationDirectory({
   const handlePlay = useCallback(
     (station: Station) => {
       if (station.stationuuid === currentId) togglePlay();
-      else playStation(station, queue);
+      else {
+        const sameGenre = getGenreQueue(station, catalogue);
+        playStation(
+          station,
+          sameGenre
+            ? groupStationsByLetter(sameGenre).flatMap((group) => group.stations)
+            : queue,
+        );
+      }
     },
-    [currentId, togglePlay, playStation, queue],
+    [currentId, togglePlay, playStation, queue, catalogue],
   );
 
   if (groups.length === 0) {

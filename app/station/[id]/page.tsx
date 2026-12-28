@@ -12,16 +12,12 @@ import { cache } from "react";
 import { ExternalLink, Headphones, MapPin, Signal } from "lucide-react";
 import { Breadcrumb } from "@/src/components/Breadcrumb";
 import { ShareButtons } from "@/src/components/ShareButtons";
-import {
-  PlayStationButton,
-  StationPlayControls,
-} from "@/src/components/StationPlayControls";
+import { StationPlayControls } from "@/src/components/StationPlayControls";
 import { StationArtwork } from "@/src/components/StationArtwork";
-import { StreamLink } from "@/src/components/StreamLink";
 import {
   formatDataPerHour,
   formatStreamCost,
-  isInsecureOnly,
+  getStationWebsite,
 } from "@/src/lib/stream";
 import { StationGrid } from "@/src/components/StationGrid";
 import {
@@ -44,6 +40,7 @@ import {
 import {
   GENRES,
   LOCATIONS,
+  getGenreQueue,
   getRelatedStations,
   stationMatchesGenre,
   stationMatchesLocation,
@@ -222,6 +219,20 @@ export default async function StationPage({ params }: PageProps) {
 
   const catalogue = await getAllTamilStations().catch(() => []);
   const relatedStations = getRelatedStations(station, catalogue, 12);
+  // Next/previous stay in the genre of the station that was played.
+  const genreStations = getGenreQueue(station, catalogue) ?? [];
+  const nearbyStations = [
+    ...new Map(
+      [station, ...relatedStations, ...genreStations].map((item) => [
+        item.stationuuid,
+        item,
+      ]),
+    ).values(),
+  ];
+  const queue = getGenreQueue(station, nearbyStations) ?? [
+    station,
+    ...relatedStations,
+  ];
   const browseLinks = [
     ...GENRES.filter((genre) => stationMatchesGenre(station, genre)).map(
       (genre) => ({ href: `/genre/${genre.slug}`, label: genre.label }),
@@ -237,10 +248,7 @@ export default async function StationPage({ params }: PageProps) {
   const stationUrl = `${SITE_URL}${stationPath}`;
   const faqs = buildStationFaqs(station);
   const frequencies = getConfirmedFrequencies(station);
-  const insecureOnly = isInsecureOnly(station);
-  const playableAlternative = insecureOnly
-    ? relatedStations.find((item) => !isInsecureOnly(item))
-    : undefined;
+  const website = getStationWebsite(station);
 
   const breadcrumbItems = [
     { label: "Home", href: "/" },
@@ -331,35 +339,9 @@ export default async function StationPage({ params }: PageProps) {
             <div className="col-span-2 max-sm:order-1">
               <StationPlayControls
                 station={station}
-                queue={[station, ...relatedStations]}
+                queue={queue}
               />
             </div>
-            {insecureOnly ? (
-              <p className="col-span-2 max-w-xl rounded-2xl max-sm:order-3 border border-[var(--warm)]/30 bg-[var(--warm-soft)] px-4 py-3 text-sm text-[var(--text)]">
-                This station only streams over a plain http link, which
-                browsers block inside secure sites like this one. If it
-                doesn&apos;t play here, use{" "}
-                <a
-                  href="#stream-link"
-                  className="font-semibold text-[var(--warm)] underline underline-offset-2"
-                >
-                  Open stream in a new tab
-                </a>{" "}
-                below.
-                {playableAlternative ? (
-                  <>
-                    {" "}Or listen to a similar station that plays here:
-                    <span className="mt-3 block">
-                      <PlayStationButton
-                        station={playableAlternative}
-                        queue={[playableAlternative, ...relatedStations]}
-                        place="http_only_alternative"
-                      />
-                    </span>
-                  </>
-                ) : null}
-              </p>
-            ) : null}
             <div className="col-span-2 max-sm:order-3">
               <ShareButtons title={displayName} url={stationUrl} />
             </div>
@@ -422,7 +404,7 @@ export default async function StationPage({ params }: PageProps) {
             </dd>
           </div>
         </dl>
-        {browseLinks.length > 0 || station.homepage ? (
+        {browseLinks.length > 0 || website ? (
           <div className="mt-6 flex flex-wrap gap-2 border-t border-[var(--border)] pt-6">
             {browseLinks.map((link) => (
               <Link
@@ -433,9 +415,9 @@ export default async function StationPage({ params }: PageProps) {
                 {link.label}
               </Link>
             ))}
-            {/^https?:\/\//.test(station.homepage) ? (
+            {website ? (
               <a
-                href={station.homepage}
+                href={website}
                 target="_blank"
                 rel="noopener noreferrer nofollow"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-ink/[0.04] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text)]"
@@ -447,30 +429,6 @@ export default async function StationPage({ params }: PageProps) {
           </div>
         ) : null}
       </section>
-
-      {station.url_resolved || station.url ? (
-        <section
-          id="stream-link"
-          className="scroll-mt-6 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"
-        >
-          <h2 className="font-display text-lg font-semibold text-[var(--text)]">
-            {displayName} stream URL
-          </h2>
-          <p className="mt-2 mb-4 text-sm text-[var(--muted)]">
-            The direct link to the live stream. Paste it into VLC, a car or
-            smart-speaker app, or any player that accepts a stream address.
-            Want every station at once?{" "}
-            <Link
-              href="/tamil-fm-radio-stream-links"
-              className="text-[var(--accent-bright)] underline underline-offset-2"
-            >
-              See all Tamil FM stream links
-            </Link>
-            .
-          </p>
-          <StreamLink station={station} />
-        </section>
-      ) : null}
 
       <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
         <h2 className="font-display text-lg font-semibold text-[var(--text)]">
@@ -496,7 +454,11 @@ export default async function StationPage({ params }: PageProps) {
               More Tamil radio stations you might enjoy.
             </p>
           </div>
-          <StationGrid stations={relatedStations} queue={relatedStations} />
+          <StationGrid
+            stations={relatedStations}
+            queue={nearbyStations}
+            followGenre
+          />
         </section>
       ) : null}
     </div>

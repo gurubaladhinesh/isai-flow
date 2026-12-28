@@ -54,11 +54,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     })),
     {
-      url: `${SITE_URL}/tamil-fm-radio-stream-links`,
-      changeFrequency: "daily" as const,
-      priority: 0.9,
-    },
-    {
       url: `${SITE_URL}/about`,
       changeFrequency: "monthly" as const,
       priority: 0.5,

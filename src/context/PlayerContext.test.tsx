@@ -14,7 +14,11 @@ import {
   vi,
 } from "vitest";
 import { useEffect } from "react";
-import { PlayerProvider, usePlayer } from "@/src/context/PlayerContext";
+import {
+  PlayerProvider,
+  refreshStoredStations,
+  usePlayer,
+} from "@/src/context/PlayerContext";
 import { markStationFailed, readFailedIds } from "@/src/lib/failed-stations";
 import { makeStation } from "@/src/test/stations";
 import type { Station } from "@/src/lib/station";
@@ -289,7 +293,10 @@ describe("starting a station", () => {
   it("asks for https when a station lists a plain-http link", async () => {
     setup();
     await play(
-      makeStation({ url_resolved: "http://a.example/live", url: "" }),
+      makeStation({
+        url_resolved: "http://a.example/live",
+        url: "https://b.example/live",
+      }),
     );
     expect(playedSources).toEqual(["https://a.example/live"]);
   });
@@ -300,6 +307,81 @@ describe("starting a station", () => {
     await play(station);
     await play(station);
     expect(playedSources).toHaveLength(1);
+  });
+});
+
+describe("stations that only stream over http", () => {
+  const http = "http://only-http.example/live";
+  const station = makeStation({ url_resolved: http, url: http });
+  let open: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    open = vi.spyOn(window, "open").mockReturnValue(null);
+  });
+  afterEach(() => open.mockRestore());
+
+  it("open in a new tab at once, and stop what plays here", async () => {
+    setup();
+    const other = makeStation();
+    await play(other);
+    await play(station);
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      http,
+      "_blank",
+      "noopener,noreferrer",
+    );
+    expect(playedSources).toEqual([other.url_resolved]);
+    expect(player.isPlaying).toBe(false);
+    expect(player.currentStation).toEqual(station);
+    expect(player.errorMessage).toBeNull();
+    expect(player.recentStations[0].stationuuid).toBe(station.stationuuid);
+  });
+
+  it("open from the player bar when cued by their page", async () => {
+    setup();
+    act(() => player.cueStation(station));
+    act(() => player.togglePlay());
+    act(() => player.togglePlay());
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(player.isPlaying).toBe(false);
+  });
+
+  it("open on next and previous, which then go on from there", async () => {
+    setup();
+    const [a, b] = [makeStation(), makeStation()];
+    await play(a, [a, station, b]);
+    act(() => player.playNext());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(player.isPlaying).toBe(false);
+    act(() => player.playNext());
+    expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+    expect(player.isPlaying).toBe(true);
+    act(() => player.playPrevious());
+    expect(open).toHaveBeenCalledTimes(2);
+    act(() => player.playPrevious());
+    expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
+  });
+
+  it("are passed over by next on a lock screen, and by surprises", async () => {
+    setup();
+    const [a, b] = [makeStation(), makeStation()];
+    await play(a, [a, station, b]);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    act(() => player.playNext());
+    expect(player.currentStation?.stationuuid).toBe(b.stationuuid);
+    hidden.mockRestore();
+
+    defaultOutcome = "NotSupportedError";
+    act(() => player.playRandom([station, a]));
+    await advance(5_000);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("play here once the catalogue has an https link for a saved one", async () => {
+    setup();
+    act(() => player.toggleFavorite(station));
+    const secure = { ...station, url_resolved: "https://only-http.example/live" };
+    act(() => refreshStoredStations([secure]));
+    expect(player.favoriteStations[0].url_resolved).toBe(secure.url_resolved);
   });
 });
 
@@ -514,25 +596,6 @@ describe("when a stream fails", () => {
     expect(player.errorMessage).toMatch(/isn’t responding/);
   });
 
-  it("explains http-only stations and links to the raw stream", async () => {
-    setup();
-    defaultOutcome = "NotSupportedError";
-
-    await play(
-      makeStation({
-        url_resolved: "http://only-http.example/live",
-        url: "http://only-http.example/live",
-      }),
-    );
-    await advance(1_500);
-
-    expect(player.errorMessage).toMatch(/plain http link/);
-    const link = screen.getByRole("link", {
-      name: "Open the stream in a new tab",
-    });
-    expect(link.getAttribute("href")).toBe("http://only-http.example/live");
-  });
-
   it("clears the error once another station is chosen", async () => {
     setup();
     defaultOutcome = "NotSupportedError";
@@ -688,6 +751,26 @@ describe("keyboard shortcuts", () => {
     expect(pool.map((s) => s.stationuuid)).toContain(
       player.currentStation?.stationuuid,
     );
+  });
+
+  it("Space plays one of the page's start stations first, moving on if it fails", async () => {
+    setup();
+    const picks = [1, 2, 3].map((n) => makeStation({ name: `Tamil Pick ${n}` }));
+    act(() => {
+      player.setSurprisePool([makeStation({ name: "Tamil Other" })]);
+      player.setStartPool(picks);
+    });
+    playOutcomes = ["NotSupportedError"];
+    fireEvent.keyDown(document.body, { key: " ", code: "Space" });
+    await advance();
+    const urls = picks.map((item) => item.url_resolved);
+    expect(urls).toContain(playedSources[0]);
+    expect(urls).toContain(playedSources.at(-1));
+    expect(playedSources.at(-1)).not.toBe(playedSources[0]);
+    expect(player.isPlaying).toBe(true);
+    // Next moves through the same stations, without shuffle.
+    expect(player.shuffle).toBe(false);
+    expect(player.queueLength).toBe(3);
   });
 
   it("S plays a surprise from the page's pool", async () => {
@@ -905,7 +988,7 @@ describe("stations that failed", () => {
     defaultOutcome = "NotSupportedError";
     const [a, b] = [makeStation(), makeStation()];
     await play(a, [a, b]);
-    await advance(10_000);
+    await advance(5_000);
     expect(player.currentStation?.stationuuid).toBe(a.stationuuid);
     expect(player.errorMessage).not.toBeNull();
     expect(readFailedIds()).toBe(a.stationuuid);
@@ -924,7 +1007,7 @@ describe("stations that failed", () => {
     setup();
     defaultOutcome = "NotSupportedError";
     act(() => player.playRandom([makeStation(), makeStation(), makeStation()]));
-    await advance(10_000);
+    await advance(5_000);
     expect(player.errorMessage).not.toBeNull();
     expect(readFailedIds()).toBe("");
   });
@@ -1904,16 +1987,8 @@ describe("play analytics", () => {
     ]);
   });
 
-  it("reports http-only and silent stations", async () => {
+  it("reports silent stations", async () => {
     setup();
-    await play(
-      makeStation({ url_resolved: "http://only-http.example/live", url: "" }),
-    );
-    await advance(20_000);
-    expect(events("station_play_error").at(-1)).toMatchObject({
-      reason: "http_only",
-    });
-
     await play(makeStation({ url_resolved: "https://silent.example/live", url: "" }));
     await advance(20_000);
     expect(events("station_play_error").at(-1)).toMatchObject({

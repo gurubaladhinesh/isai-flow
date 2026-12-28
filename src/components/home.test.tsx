@@ -17,12 +17,14 @@ vi.mock("@/src/context/PlayerContext", () => ({
 const playStation = vi.fn();
 const togglePlay = vi.fn();
 const toggleFavorite = vi.fn();
+const setStartPool = vi.fn();
 
 function setPlayer(currentStation: Station | null, isPlaying = false, isCued = false) {
   player.current = {
     playStation,
     togglePlay,
     toggleFavorite,
+    setStartPool,
     currentStation,
     isPlaying,
     isCued,
@@ -50,6 +52,15 @@ describe("StationDirectory", () => {
     render(<StationDirectory stations={stations} />);
     fireEvent.click(screen.getByRole("button", { name: "Play Tamil Bakthi" }));
     expect(playStation).toHaveBeenCalledWith(bakthi, [retro, bakthi, vijay]);
+  });
+
+  it("keeps next/previous to the station's genre, whatever is on screen", () => {
+    const other = makeStation({ name: "Amman Bakthi" });
+    render(
+      <StationDirectory stations={[bakthi, vijay]} catalogue={[...stations, other]} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Play Tamil Bakthi" }));
+    expect(playStation).toHaveBeenCalledWith(bakthi, [other, bakthi]);
   });
 
   it("pauses the station that is playing", () => {
@@ -109,6 +120,17 @@ describe("RightNow", () => {
       [bakthi, vijay, retro],
       "right_now",
     );
+  });
+
+  it("gives the player bar's play button the picks on screen", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
+    const { unmount } = render(<RightNow stations={stations} />);
+    expect(setStartPool).toHaveBeenLastCalledWith([bakthi, vijay, retro]);
+    fireEvent.click(screen.getByRole("button", { name: "Night" }));
+    expect(setStartPool.mock.lastCall![0][0]).toBe(retro);
+    unmount();
+    expect(setStartPool).toHaveBeenLastCalledWith(null);
   });
 
   it("moves the sun with the clock", () => {

@@ -55,6 +55,27 @@ export function isInsecureOnly(station: Station): boolean {
 }
 
 /**
+ * The station's website, or "" when it has none. Some directory entries put
+ * the stream itself there, which must not be shown.
+ */
+export function getStationWebsite(station: Station): string {
+  if (!/^https?:\/\//i.test(station.homepage)) return "";
+  const address = (url: string) =>
+    url
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/[?#].*$/, "")
+      .replace(/[/;]+$/, "");
+  const website = address(station.homepage);
+  return [station.url, station.url_resolved].some(
+    (url) => address(url) === website,
+  )
+    ? ""
+    : station.homepage;
+}
+
+/**
  * Rough mobile data an hour of listening uses, e.g. "~58 MB/hr" for
  * 128 kbps; null when the bitrate is unknown.
  */

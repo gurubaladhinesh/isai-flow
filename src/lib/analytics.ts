@@ -28,7 +28,6 @@ export function stationEventParams(station: Station) {
 
 /**
  * Why a play attempt ended without audio, as sent with `station_play_error`.
- * - `http_only`: every stream link is plain http, which an https page blocks
  * - `timeout`: a link connected but sent no audio in time
  * - `unreachable`: the browser could not load or decode any link
  * - `hls_error`: hls.js could not play an HLS stream
@@ -37,7 +36,6 @@ export function stationEventParams(station: Station) {
  * - `left_page`: the listener left or hid the page while connecting
  */
 export type PlayErrorReason =
-  | "http_only"
   | "timeout"
   | "unreachable"
   | "hls_error"
@@ -48,9 +46,7 @@ export type PlayErrorReason =
 /** Sorts the player's last failure message into a `PlayErrorReason`. */
 export function classifyStreamFailure(
   failure: string,
-  httpOnly: boolean,
 ): PlayErrorReason {
-  if (httpOnly) return "http_only";
   if (failure === "timeout") return "timeout";
   if (failure.startsWith("hls")) return "hls_error";
   return "unreachable";

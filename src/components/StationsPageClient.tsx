@@ -15,7 +15,7 @@ import {
   type Station,
 } from "@/src/lib/station";
 import { StationDirectory } from "@/src/components/StationDirectory";
-import { usePlayer } from "@/src/context/PlayerContext";
+import { refreshStoredStations, usePlayer } from "@/src/context/PlayerContext";
 import { stationMatchesQuery } from "@/src/lib/station-search";
 import {
   canSuggest,
@@ -102,6 +102,8 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
     readNoLowDataState,
   );
   const lowData = isLowDataOn(lowDataState);
+
+  useEffect(() => refreshStoredStations(stations), [stations]);
 
   const trimmedQuery = query.trim();
 
@@ -200,15 +202,18 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
     [stations],
   );
 
+  const catalogue = useMemo(
+    () => (lowData ? stations.filter(isLowDataStation) : stations),
+    [stations, lowData],
+  );
   const filteredStations = useMemo(() => {
-    let list = stations;
-    if (lowData) list = list.filter(isLowDataStation);
+    let list = catalogue;
     if (activeFilter) list = list.filter(activeFilter.matches);
     if (trimmedQuery) {
       list = list.filter((station) => stationMatchesQuery(station, trimmedQuery));
     }
     return list;
-  }, [stations, activeFilter, trimmedQuery, lowData]);
+  }, [catalogue, activeFilter, trimmedQuery]);
 
   // Restore where the listener was when they come back to the page.
   useEffect(() => {
@@ -554,6 +559,7 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
         />
         <StationDirectory
           stations={filteredStations}
+          catalogue={catalogue}
           emptyMessage={
             stations.length === 0
               ? "Stations couldn’t be loaded right now. Please refresh in a moment."

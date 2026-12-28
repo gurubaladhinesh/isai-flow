@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Heart, CirclePause, CirclePlay } from "lucide-react";
-import { getStationDisplayName, type Station } from "@/src/lib/station";
+import type { Station } from "@/src/lib/station";
 import { usePlayer } from "@/src/context/PlayerContext";
 
 export function StationPlayControls({
@@ -81,29 +81,5 @@ export function StationPlayControls({
         <span>{favorited ? "Favorited" : "Favorite"}</span>
       </button>
     </div>
-  );
-}
-
-/** A small button that plays another station, e.g. one that works here. */
-export function PlayStationButton({
-  station,
-  queue,
-  place,
-}: {
-  station: Station;
-  queue?: Station[];
-  /** Sent as the play's `source` in analytics. */
-  place: string;
-}) {
-  const { playStation } = usePlayer();
-  return (
-    <button
-      type="button"
-      onClick={() => playStation(station, queue, place)}
-      className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--accent-bright)]"
-    >
-      <CirclePlay className="h-4 w-4" />
-      <span>Play {getStationDisplayName(station.name)}</span>
-    </button>
   );
 }

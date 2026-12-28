@@ -7,6 +7,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/src/context/PlayerContext", () => ({
+  refreshStoredStations: () => {},
   usePlayer: () => ({
     playRandom: vi.fn(),
     setSurprisePool: vi.fn(),

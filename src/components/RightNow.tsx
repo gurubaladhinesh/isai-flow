@@ -62,8 +62,14 @@ const SWIPE_ROW =
 
 /** The top of the home page: stations that suit the listener's time of day. */
 export function RightNow({ stations }: { stations: Station[] }) {
-  const { playStation, togglePlay, currentStation, isPlaying, isCued } =
-    usePlayer();
+  const {
+    playStation,
+    togglePlay,
+    setStartPool,
+    currentStation,
+    isPlaying,
+    isCued,
+  } = usePlayer();
   const minutes = useSyncExternalStore<number | null>(
     subscribeClock,
     readMinutes,
@@ -97,6 +103,12 @@ export function RightNow({ stations }: { stations: Station[] }) {
       part,
     );
   }, [stations, part, lowData, failedIds]);
+
+  // Until a station is chosen, the player bar's play button starts one of these.
+  useEffect(() => {
+    setStartPool(picks);
+    return () => setStartPool(null);
+  }, [picks, setStartPool]);
 
   // On a phone the selected time can be outside the row, so bring it to the
   // middle. (scrollIntoView could also move the page.)

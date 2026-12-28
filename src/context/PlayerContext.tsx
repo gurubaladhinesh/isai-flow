@@ -31,8 +31,12 @@ import {
   trackEvent,
   type PlayErrorReason,
 } from "@/src/lib/analytics";
-import { getStreamUrl } from "@/src/lib/playlist";
-import { getStreamCandidates, isHlsStream, isInsecureOnly } from "@/src/lib/stream";
+import {
+  fixStreamUrl,
+  getStreamCandidates,
+  isHlsStream,
+  isInsecureOnly,
+} from "@/src/lib/stream";
 import { STATION_DEFAULT_ARTWORK } from "@/src/components/StationArtwork";
 import { checkStream } from "@/src/lib/stream-check";
 import { reportStationPlay } from "@/src/lib/radio-browser-hosts";
@@ -90,7 +94,12 @@ interface PlayerContextValue {
   surprise: () => void;
   /** Lets a page say which stations a surprise (S key) picks from. */
   setSurprisePool: (pool: Station[] | null) => void;
-  /** Play or pause; with no station loaded yet, plays a surprise. */
+  /** Lets a page say which stations play starts from when none is loaded. */
+  setStartPool: (pool: Station[] | null) => void;
+  /**
+   * Play or pause; with no station loaded yet, plays one from the page's
+   * start pool (see `setStartPool`), else a surprise.
+   */
   togglePlay: () => void;
   playNext: () => void;
   playPrevious: () => void;
@@ -136,8 +145,7 @@ const SLOW_CHECK_MS = 5_000;
 // A station that is sending, but slowly, gets this much longer to start.
 const SLOW_EXTRA_MS = 20_000;
 // "Surprise me" waits this long for its first pick, then a little less for
-// each further one, so the search speeds up as it goes on. It is also the
-// limit for http-only stations on a secure page, which rarely play.
+// each further one, so the search speeds up as it goes on.
 const SHORT_CONNECT_TIMEOUT_MS = 5_000;
 const RANDOM_TIMEOUT_STEP_MS = 200;
 // A stream that refuses a connection often accepts the next one, so a
@@ -272,6 +280,29 @@ function readRecentStations(): Station[] {
   return parseStations(readRaw(RECENT_KEY), RECENT_LIMIT);
 }
 
+/**
+ * Replaces favorites and recent stations saved with an http-only link by the
+ * catalogue's copy, if that can play here by now.
+ */
+export function refreshStoredStations(catalogue: Station[]) {
+  for (const [key, limit] of [
+    [FAVORITES_KEY, FAVORITES_LIMIT],
+    [RECENT_KEY, RECENT_LIMIT],
+  ] as const) {
+    let changed = false;
+    const stations = parseStations(readRaw(key), limit).map((station) => {
+      if (!isInsecureOnly(station)) return station;
+      const fresh = catalogue.find(
+        (item) =>
+          item.stationuuid === station.stationuuid && !isInsecureOnly(item),
+      );
+      if (fresh) changed = true;
+      return fresh ?? station;
+    });
+    if (changed) writeStations(key, stations);
+  }
+}
+
 function writeStations(key: string, stations: Station[]) {
   try {
     window.localStorage.setItem(key, JSON.stringify(stations.map(toStation)));
@@ -324,9 +355,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   /** When the station being started runs out of time, over all its links. */
   const deadlineRef = useRef(0);
   // Set while a random pick is starting: failures move on to another one.
-  const randomRef = useRef<{ pool: Station[]; tried: Set<string> } | null>(
-    null,
-  );
+  const randomRef = useRef<{
+    pool: Station[];
+    tried: Set<string>;
+    /** Labels the play in analytics (default "surprise_me"). */
+    source?: string;
+  } | null>(null);
   const startRandomRef = useRef<() => boolean>(() => false);
   const attemptRef = useRef(0);
   const ignorePauseRef = useRef(false);
@@ -384,8 +418,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const volumeRef = useRef(DEFAULT_VOLUME);
   const stallTimerRef = useRef<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  // For http-only stations: the stream plays when opened in its own tab.
-  const [errorStreamUrl, setErrorStreamUrl] = useState<string | null>(null);
   const [queueLength, setQueueLength] = useState(0);
   const [shuffle, setShuffleState] = useState(false);
   const shuffleRef = useRef(false);
@@ -459,15 +491,9 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
 
   useEffect(() => {
     if (!errorMessage) return;
-    const timeoutId = window.setTimeout(
-      () => {
-        setErrorMessage(null);
-        setErrorStreamUrl(null);
-      },
-      errorStreamUrl ? 12000 : 6000,
-    );
+    const timeoutId = window.setTimeout(() => setErrorMessage(null), 6000);
     return () => window.clearTimeout(timeoutId);
-  }, [errorMessage, errorStreamUrl]);
+  }, [errorMessage]);
 
   const beginPendingPlay = useCallback((station: Station, source: string) => {
     pendingPlayRef.current = { station, source, startedAt: Date.now() };
@@ -687,7 +713,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setErrorMessage(
         "Lost the connection to this station. Press play to try again.",
       );
-      setErrorStreamUrl(null);
     }, RECONNECT_CLOCK_MS);
     return () => window.clearInterval(intervalId);
   }, [
@@ -757,9 +782,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       if (deadline === undefined) timedOutRef.current = false;
       // `tried` already holds this pick, so the first one gets the full time.
       const earlierPicks = Math.max(0, (randomRef.current?.tried.size ?? 0) - 1);
-      const patient =
-        !randomRef.current &&
-        !(isInsecureOnly(station) && window.location.protocol === "https:");
+      const patient = !randomRef.current;
       deadlineRef.current =
         deadline ??
         Date.now() +
@@ -781,7 +804,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           : undefined;
       if (!src) {
         failPendingPlay(
-          classifyStreamFailure(lastFailureRef.current, isInsecureOnly(station)),
+          classifyStreamFailure(lastFailureRef.current),
           lastFailureRef.current,
         );
         // Offline, the station isn't to blame; and a random pick that ran out
@@ -807,19 +830,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         audio.load();
         setIsPlaying(false);
         setIsBuffering(false);
-        if (isInsecureOnly(station)) {
-          setErrorMessage(
-            "This station only streams over a plain http link, which browsers block inside secure sites.",
-          );
-          setErrorStreamUrl(getStreamUrl(station));
-        } else {
-          setErrorMessage(
-            randomRef.current
-              ? "None of the stations tried are responding. Please try again."
-              : `${getStationDisplayName(station.name)} isn’t responding. Please try again.`,
-          );
-          setErrorStreamUrl(null);
-        }
+        setErrorMessage(
+          randomRef.current
+            ? "None of the stations tried are responding. Please try again."
+            : `${getStationDisplayName(station.name)} isn’t responding. Please try again.`,
+        );
         return;
       }
 
@@ -1102,6 +1117,30 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     };
   }, [handleNetworkDown, handleNewNetwork, retryNow]);
 
+  /**
+   * Browsers block plain http audio on a secure page, but play it in a tab of
+   * its own.
+   */
+  const openInTab = useCallback(
+    (station: Station) => {
+      // The station playing here would play over the one in the new tab.
+      stopPlayback();
+      randomRef.current = null;
+      // Next and previous go on from this station.
+      currentStationRef.current = station;
+      setCurrentStation(station);
+      setErrorMessage(null);
+      addToRecent(station);
+      trackEvent("stream_open_new_tab", stationEventParams(station));
+      window.open(
+        fixStreamUrl(station.url_resolved || station.url),
+        "_blank",
+        "noopener,noreferrer",
+      );
+    },
+    [stopPlayback],
+  );
+
   const startStation = useCallback(
     (station: Station, queue?: Station[], source?: string) => {
       unlockCues();
@@ -1116,6 +1155,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         queueRef.current = [station];
       }
       setQueueLength(queueRef.current.length);
+
+      if (isInsecureOnly(station)) {
+        openInTab(station);
+        return;
+      }
 
       if (
         currentStationRef.current?.stationuuid === station.stationuuid &&
@@ -1137,7 +1181,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setCurrentStation(station);
       setIsPlaying(true);
       setErrorMessage(null);
-      setErrorStreamUrl(null);
 
       // A surprise is added once it plays: ten that fail in a row would
       // otherwise push out the whole history.
@@ -1152,6 +1195,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       clearStallTimer,
       failPendingPlay,
       loadStream,
+      openInTab,
       setIsPlaying,
     ],
   );
@@ -1174,13 +1218,17 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         !random.tried.has(item.stationuuid) &&
         item.stationuuid !== currentStationRef.current?.stationuuid,
     );
-    // Prefer stations a secure page can play; http-only links usually fail.
+    // http-only stations open a new tab, so they are only picked when the
+    // listener's selection has nothing else, never when moving on by itself.
     const playable = untried.filter((item) => !isInsecureOnly(item));
-    const choices = playable.length > 0 ? playable : untried;
+    const choices =
+      playable.length > 0 || random.tried.size > 0 || document.hidden
+        ? playable
+        : untried;
     if (choices.length === 0) return false;
     const pick = choices[Math.floor(Math.random() * choices.length)];
     random.tried.add(pick.stationuuid);
-    startStation(pick, random.pool);
+    startStation(pick, random.pool, random.source);
     return true;
   }, [startStation]);
 
@@ -1257,6 +1305,12 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     surprisePoolRef.current = pool;
   }, []);
 
+  // Stations the play button starts from while none is loaded.
+  const startPoolRef = useRef<Station[] | null>(null);
+  const setStartPool = useCallback((pool: Station[] | null) => {
+    startPoolRef.current = pool;
+  }, []);
+
   const surprise = useCallback(() => {
     const pagePool = surprisePoolRef.current;
     if (pagePool?.some(canSuggest)) {
@@ -1315,6 +1369,13 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   const togglePlay = useCallback(() => {
     const station = currentStationRef.current;
     if (!station) {
+      const pool = startPoolRef.current;
+      if (pool && pool.length > 0) {
+        // Unlike a surprise, this leaves shuffle off: next follows the pool.
+        randomRef.current = { pool, tried: new Set(), source: "player_bar" };
+        if (startRandom()) return;
+        randomRef.current = null;
+      }
       surprise();
       return;
     }
@@ -1331,6 +1392,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       return;
     }
 
+    if (isInsecureOnly(station)) {
+      openInTab(station);
+      return;
+    }
+
     // A retry of a station that has not played yet is a new attempt; a
     // resume after listening is not.
     if (!reportedRef.current.has(station.stationuuid)) {
@@ -1340,13 +1406,14 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     unlockKeepAlive();
     setIsPlaying(true);
     setErrorMessage(null);
-    setErrorStreamUrl(null);
     // Reload so a live stream resumes at "now", not where it was paused.
     void loadStream(station, attemptRef.current);
   }, [
     beginPendingPlay,
     loadStream,
+    openInTab,
     setIsPlaying,
+    startRandom,
     startStation,
     stopPlayback,
     surprise,
@@ -1395,7 +1462,15 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           item.stationuuid === currentStationRef.current?.stationuuid ||
           !isNonHinduReligious(item),
       );
-      const queue = suggestable.length > 1 ? suggestable : queueRef.current;
+      // http-only stations open a new tab, which is no use on a lock screen.
+      const queue = (
+        suggestable.length > 1 ? suggestable : queueRef.current
+      ).filter(
+        (item) =>
+          item.stationuuid === currentStationRef.current?.stationuuid ||
+          !document.hidden ||
+          !isInsecureOnly(item),
+      );
       if (queue.length < 2) return;
       const index = queue.findIndex(
         (item) => item.stationuuid === currentStationRef.current?.stationuuid,
@@ -1796,6 +1871,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       playRandom,
       surprise,
       setSurprisePool,
+      setStartPool,
       togglePlay,
       playNext,
       playPrevious,
@@ -1826,6 +1902,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       playRandom,
       surprise,
       setSurprisePool,
+      setStartPool,
       togglePlay,
       playNext,
       playPrevious,
@@ -1857,23 +1934,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           className="pointer-events-none fixed inset-x-4 bottom-28 z-[60] mx-auto max-w-sm rounded-xl border border-[var(--danger)]/40 bg-[#fdf0ee]/95 px-4 py-3 text-center text-sm text-[#8a2c1e] shadow-lg backdrop-blur-md sm:bottom-32"
         >
           {errorMessage}
-          {errorStreamUrl ? (
-            <a
-              href={errorStreamUrl}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              onClick={() =>
-                currentStation &&
-                trackEvent("stream_open_new_tab", {
-                  ...stationEventParams(currentStation),
-                  place: "player",
-                })
-              }
-              className="pointer-events-auto mt-2 block font-semibold text-[var(--accent-bright)] underline underline-offset-2"
-            >
-              Open the stream in a new tab
-            </a>
-          ) : null}
         </div>
       ) : notice ? (
         <div

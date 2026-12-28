@@ -75,14 +75,6 @@ export async function Footer() {
             </li>
             <li>
               <Link
-                href="/tamil-fm-radio-stream-links"
-                className="transition hover:text-[var(--accent-bright)]"
-              >
-                Tamil FM stream links (M3U)
-              </Link>
-            </li>
-            <li>
-              <Link
                 href="/blog/best-tamil-fm-radio-stations-online"
                 className="transition hover:text-[var(--accent-bright)]"
               >
