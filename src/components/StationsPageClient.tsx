@@ -15,7 +15,7 @@ import {
   type Station,
 } from "@/src/lib/station";
 import { StationDirectory } from "@/src/components/StationDirectory";
-import { usePlayer } from "@/src/context/PlayerContext";
+import { refreshStoredStations, usePlayer } from "@/src/context/PlayerContext";
 import { stationMatchesQuery } from "@/src/lib/station-search";
 import {
   canSuggest,
@@ -102,6 +102,8 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
     readNoLowDataState,
   );
   const lowData = isLowDataOn(lowDataState);
+
+  useEffect(() => refreshStoredStations(stations), [stations]);
 
   const trimmedQuery = query.trim();
 

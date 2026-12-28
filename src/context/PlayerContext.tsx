@@ -15,8 +15,6 @@ import type { HlsConfig } from "hls.js";
 import {
   forgetFailedStations,
   markStationFailed,
-  readFailedIds,
-  subscribeFailedStations,
 } from "@/src/lib/failed-stations";
 import {
   getStationDisplayName,
@@ -108,13 +106,6 @@ interface PlayerContextValue {
   setVolume: (value: number) => void;
   toggleFavorite: (station: Station) => void;
   isFavorite: (stationId: string) => boolean;
-  /**
-   * True when playing `station` opens its stream in a new tab. Browsers block
-   * plain http audio on a secure page, but play it in a tab of its own. Most
-   * of these stations also play here over https, so this is only so once that
-   * has failed.
-   */
-  opensInTab: (station: Station) => boolean;
   /** Empties listening history (with Undo). */
   clearRecent: () => void;
   /** Shows a short message above the player, optionally with one action. */
@@ -137,15 +128,6 @@ const SURPRISE_FAILED =
 const NOTICE_MS = 5_000;
 const NOTICE_WITH_ACTION_MS = 8_000;
 
-function mustOpenInTab(station: Station, failedIds: string): boolean {
-  return (
-    isInsecureOnly(station) &&
-    failedIds.split(",").includes(station.stationuuid)
-  );
-}
-
-const readNoFailedIds = () => "";
-
 const PlayerContext = createContext<PlayerContextValue | undefined>(undefined);
 
 const RECENT_KEY = "isai-flow-recent";
@@ -163,8 +145,7 @@ const SLOW_CHECK_MS = 5_000;
 // A station that is sending, but slowly, gets this much longer to start.
 const SLOW_EXTRA_MS = 20_000;
 // "Surprise me" waits this long for its first pick, then a little less for
-// each further one, so the search speeds up as it goes on. It is also the
-// limit for http-only stations on a secure page, which rarely play.
+// each further one, so the search speeds up as it goes on.
 const SHORT_CONNECT_TIMEOUT_MS = 5_000;
 const RANDOM_TIMEOUT_STEP_MS = 200;
 // A stream that refuses a connection often accepts the next one, so a
@@ -297,6 +278,29 @@ function parseStations(raw: string, limit: number): Station[] {
 function readRecentStations(): Station[] {
   if (typeof window === "undefined") return [];
   return parseStations(readRaw(RECENT_KEY), RECENT_LIMIT);
+}
+
+/**
+ * Replaces favorites and recent stations saved with an http-only link by the
+ * catalogue's copy, if that can play here by now.
+ */
+export function refreshStoredStations(catalogue: Station[]) {
+  for (const [key, limit] of [
+    [FAVORITES_KEY, FAVORITES_LIMIT],
+    [RECENT_KEY, RECENT_LIMIT],
+  ] as const) {
+    let changed = false;
+    const stations = parseStations(readRaw(key), limit).map((station) => {
+      if (!isInsecureOnly(station)) return station;
+      const fresh = catalogue.find(
+        (item) =>
+          item.stationuuid === station.stationuuid && !isInsecureOnly(item),
+      );
+      if (fresh) changed = true;
+      return fresh ?? station;
+    });
+    if (changed) writeStations(key, stations);
+  }
 }
 
 function writeStations(key: string, stations: Station[]) {
@@ -778,9 +782,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       if (deadline === undefined) timedOutRef.current = false;
       // `tried` already holds this pick, so the first one gets the full time.
       const earlierPicks = Math.max(0, (randomRef.current?.tried.size ?? 0) - 1);
-      const patient =
-        !randomRef.current &&
-        !(isInsecureOnly(station) && window.location.protocol === "https:");
+      const patient = !randomRef.current;
       deadlineRef.current =
         deadline ??
         Date.now() +
@@ -802,7 +804,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           : undefined;
       if (!src) {
         failPendingPlay(
-          classifyStreamFailure(lastFailureRef.current, isInsecureOnly(station)),
+          classifyStreamFailure(lastFailureRef.current),
           lastFailureRef.current,
         );
         // Offline, the station isn't to blame; and a random pick that ran out
@@ -828,17 +830,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         audio.load();
         setIsPlaying(false);
         setIsBuffering(false);
-        if (isInsecureOnly(station)) {
-          setErrorMessage(
-            "This station only streams over a plain http link, which browsers block here. Press play again to open it in a new tab.",
-          );
-        } else {
-          setErrorMessage(
-            randomRef.current
-              ? "None of the stations tried are responding. Please try again."
-              : `${getStationDisplayName(station.name)} isn’t responding. Please try again.`,
-          );
-        }
+        setErrorMessage(
+          randomRef.current
+            ? "None of the stations tried are responding. Please try again."
+            : `${getStationDisplayName(station.name)} isn’t responding. Please try again.`,
+        );
         return;
       }
 
@@ -1121,8 +1117,33 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     };
   }, [handleNetworkDown, handleNewNetwork, retryNow]);
 
+  /**
+   * Browsers block plain http audio on a secure page, but play it in a tab of
+   * its own.
+   */
+  const openInTab = useCallback(
+    (station: Station) => {
+      // The station playing here would play over the one in the new tab.
+      if (isPlayingRef.current) stopPlayback();
+      randomRef.current = null;
+      setErrorMessage(null);
+      addToRecent(station);
+      trackEvent("stream_open_new_tab", stationEventParams(station));
+      window.open(
+        fixStreamUrl(station.url_resolved || station.url),
+        "_blank",
+        "noopener,noreferrer",
+      );
+    },
+    [stopPlayback],
+  );
+
   const startStation = useCallback(
     (station: Station, queue?: Station[], source?: string) => {
+      if (isInsecureOnly(station)) {
+        openInTab(station);
+        return;
+      }
       unlockCues();
       unlockKeepAlive();
       cuedRef.current = false;
@@ -1170,6 +1191,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       clearStallTimer,
       failPendingPlay,
       loadStream,
+      openInTab,
       setIsPlaying,
     ],
   );
@@ -1192,9 +1214,11 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
         !random.tried.has(item.stationuuid) &&
         item.stationuuid !== currentStationRef.current?.stationuuid,
     );
-    // Prefer stations a secure page can play; http-only links usually fail.
+    // http-only stations open a new tab, so they are only picked when the
+    // listener's selection has nothing else, never when moving on by itself.
     const playable = untried.filter((item) => !isInsecureOnly(item));
-    const choices = playable.length > 0 ? playable : untried;
+    const choices =
+      playable.length > 0 || random.tried.size > 0 ? playable : untried;
     if (choices.length === 0) return false;
     const pick = choices[Math.floor(Math.random() * choices.length)];
     random.tried.add(pick.stationuuid);
@@ -1224,37 +1248,8 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     );
   }, []);
 
-  const failedIds = useSyncExternalStore(
-    subscribeFailedStations,
-    readFailedIds,
-    readNoFailedIds,
-  );
-  const opensInTab = useCallback(
-    (station: Station) => mustOpenInTab(station, failedIds),
-    [failedIds],
-  );
-
-  /** Opens the station in a new tab if it can't play here; false if it can. */
-  const openInTab = useCallback(
-    (station: Station) => {
-      if (!mustOpenInTab(station, readFailedIds())) return false;
-      // Another station would play over the one in the new tab.
-      if (isPlayingRef.current) stopPlayback();
-      setErrorMessage(null);
-      trackEvent("stream_open_new_tab", stationEventParams(station));
-      window.open(
-        fixStreamUrl(station.url_resolved || station.url),
-        "_blank",
-        "noopener,noreferrer",
-      );
-      return true;
-    },
-    [stopPlayback],
-  );
-
   const playStation = useCallback(
     (station: Station, queue?: Station[], source?: string) => {
-      if (openInTab(station)) return;
       // The listener chose a station: next/previous follow its list again,
       // unless they turned shuffle on themselves.
       if (shuffleRef.current && autoShuffleRef.current) setShuffle(false);
@@ -1262,7 +1257,7 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       randomRef.current = null;
       startStation(station, queue, source);
     },
-    [openInTab, setShuffle, startStation],
+    [setShuffle, startStation],
   );
 
   const setShufflePool = useCallback((pool: Station[]) => {
@@ -1380,8 +1375,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
     }
     randomRef.current = null;
 
-    if (!isPlayingRef.current && openInTab(station)) return;
-
     if (cuedRef.current) {
       // First play of a station cued by its page, from the player bar.
       startStation(station, undefined, "player_bar");
@@ -1407,7 +1400,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
   }, [
     beginPendingPlay,
     loadStream,
-    openInTab,
     setIsPlaying,
     startRandom,
     startStation,
@@ -1458,7 +1450,14 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
           item.stationuuid === currentStationRef.current?.stationuuid ||
           !isNonHinduReligious(item),
       );
-      const queue = suggestable.length > 1 ? suggestable : queueRef.current;
+      // Never lands on an http-only station, which would open a new tab.
+      const queue = (
+        suggestable.length > 1 ? suggestable : queueRef.current
+      ).filter(
+        (item) =>
+          item.stationuuid === currentStationRef.current?.stationuuid ||
+          !isInsecureOnly(item),
+      );
       if (queue.length < 2) return;
       const index = queue.findIndex(
         (item) => item.stationuuid === currentStationRef.current?.stationuuid,
@@ -1866,7 +1865,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setVolume,
       toggleFavorite,
       isFavorite,
-      opensInTab,
       clearRecent,
       notify,
     }),
@@ -1898,7 +1896,6 @@ export function PlayerProvider({ children }: PlayerProviderProps) {
       setVolume,
       toggleFavorite,
       isFavorite,
-      opensInTab,
       clearRecent,
       notify,
     ],

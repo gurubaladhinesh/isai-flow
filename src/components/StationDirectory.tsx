@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useMemo } from "react";
 import Link from "next/link";
-import { ChevronRight, ExternalLink, Heart, Pause, Play } from "lucide-react";
+import { ChevronRight, Heart, Pause, Play } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { getGenreQueue, getPrimaryGenre } from "@/src/lib/categories";
 import { getStationUrl } from "@/src/lib/slug";
@@ -26,7 +26,6 @@ const DirectoryRow = memo(function DirectoryRow({
   isCurrent,
   isPlaying,
   isFavorite,
-  opensInTab,
   onPlay,
   onToggleFavorite,
 }: {
@@ -34,14 +33,12 @@ const DirectoryRow = memo(function DirectoryRow({
   isCurrent: boolean;
   isPlaying: boolean;
   isFavorite: boolean;
-  opensInTab: boolean;
   onPlay: (station: Station) => void;
   onToggleFavorite: (station: Station) => void;
 }) {
   const name = getStationDisplayName(station.name);
   const color = getPrimaryGenre(station)?.color ?? "var(--muted)";
-  const external = opensInTab && !isPlaying;
-  const Icon = isPlaying ? Pause : external ? ExternalLink : Play;
+  const Icon = isPlaying ? Pause : Play;
 
   return (
     <li
@@ -52,7 +49,7 @@ const DirectoryRow = memo(function DirectoryRow({
       <button
         type="button"
         onClick={() => onPlay(station)}
-        aria-label={`${isPlaying ? "Pause" : "Play"} ${name}${external ? " (opens in a new tab)" : ""}`}
+        aria-label={`${isPlaying ? "Pause" : "Play"} ${name}`}
         title={`${name}, ${getStationPlace(station)}`}
         className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pl-1.5 text-left text-[15px]"
       >
@@ -67,9 +64,9 @@ const DirectoryRow = memo(function DirectoryRow({
             }`}
           />
           <Icon
-            className={`h-4 w-4 group-hover:block ${
-              external ? "" : "fill-current"
-            } ${isCurrent ? "" : "hidden"}`}
+            className={`h-4 w-4 fill-current group-hover:block ${
+              isCurrent ? "" : "hidden"
+            }`}
           />
         </span>
         <span className="truncate">{name}</span>
@@ -127,7 +124,6 @@ export function StationDirectory({
     isCued,
     toggleFavorite,
     isFavorite,
-    opensInTab,
   } = usePlayer();
   const groups = useMemo(() => groupStationsByLetter(stations), [stations]);
   const queue = useMemo(
@@ -184,7 +180,6 @@ export function StationDirectory({
                   isCurrent={isCurrent}
                   isPlaying={isCurrent && isPlaying}
                   isFavorite={isFavorite(station.stationuuid)}
-                  opensInTab={opensInTab(station)}
                   onPlay={handlePlay}
                   onToggleFavorite={toggleFavorite}
                 />

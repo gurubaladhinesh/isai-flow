@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Clock, ExternalLink, Heart, Info, Library } from "lucide-react";
+import { BookOpen, Clock, Heart, Info, Library } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { InstallAppButton } from "@/src/components/InstallApp";
 import { getStationUrl } from "@/src/lib/slug";
@@ -19,7 +19,6 @@ function StationListItem({
   onPlay: () => void;
   isActive?: boolean;
 }) {
-  const external = usePlayer().opensInTab(station);
   return (
     <div
       className={`flex min-h-9 w-full items-center gap-1 rounded-lg px-1 short:min-h-8 transition ${
@@ -39,15 +38,9 @@ function StationListItem({
         type="button"
         onClick={onPlay}
         className="shrink-0 px-2 py-2 text-[10px] text-[var(--muted)] hover:text-[var(--accent-bright)]"
-        aria-label={`Play ${getStationDisplayName(station.name)}${external ? " (opens in a new tab)" : ""}`}
+        aria-label={`Play ${getStationDisplayName(station.name)}`}
       >
-        {external ? (
-          <ExternalLink className="h-3.5 w-3.5" />
-        ) : station.bitrate ? (
-          `${station.bitrate} kbps`
-        ) : (
-          "Play"
-        )}
+        {station.bitrate ? `${station.bitrate} kbps` : "Play"}
       </button>
     </div>
   );

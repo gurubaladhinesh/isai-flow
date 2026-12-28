@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { CirclePause, CirclePlay, ExternalLink, Heart } from "lucide-react";
+import { Heart, CirclePause, CirclePlay } from "lucide-react";
 import type { Station } from "@/src/lib/station";
 import { usePlayer } from "@/src/context/PlayerContext";
 
@@ -22,7 +22,6 @@ export function StationPlayControls({
     isPlaying,
     toggleFavorite,
     isFavorite,
-    opensInTab,
   } = usePlayer();
 
   // Put this station in the player bar, so its play button (often the only
@@ -39,8 +38,6 @@ export function StationPlayControls({
 
   const isCurrent = currentStation?.stationuuid === station.stationuuid;
   const favorited = isFavorite(station.stationuuid);
-
-  const external = opensInTab(station) && !(isCurrent && isPlaying);
 
   const handlePlay = () => {
     if (isCurrent && !isCued) {
@@ -64,17 +61,8 @@ export function StationPlayControls({
           </>
         ) : (
           <>
-            {external ? (
-              <ExternalLink className="h-5 w-5" />
-            ) : (
-              <CirclePlay className="h-5 w-5" />
-            )}
-            <span>
-              Play live{" "}
-              {external ? (
-                <span className="sr-only">(opens in a new tab)</span>
-              ) : null}
-            </span>
+            <CirclePlay className="h-5 w-5" />
+            <span>Play live</span>
           </>
         )}
       </button>

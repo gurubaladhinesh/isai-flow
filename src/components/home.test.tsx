@@ -29,7 +29,6 @@ function setPlayer(currentStation: Station | null, isPlaying = false, isCued = f
     isPlaying,
     isCued,
     isFavorite: () => false,
-    opensInTab: () => false,
   };
 }
 

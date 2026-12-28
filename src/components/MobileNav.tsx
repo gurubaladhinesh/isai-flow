@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, Clock, ExternalLink, Heart, Info, Library, Menu, X } from "lucide-react";
+import { BookOpen, Clock, Heart, Info, Library, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { InstallAppButton } from "@/src/components/InstallApp";
-import { getStationDisplayName, type Station } from "@/src/lib/station";
+import { getStationDisplayName } from "@/src/lib/station";
 
 export function MobileNav() {
   const [open, setOpen] = useState(false);
@@ -15,17 +15,7 @@ export function MobileNav() {
     favoriteStations,
     playStation,
     currentStation,
-    opensInTab,
   } = usePlayer();
-
-  const externalIcon = (station: Station) =>
-    opensInTab(station) ? (
-      <ExternalLink
-        role="img"
-        aria-label="(opens in a new tab)"
-        className="ml-auto h-3.5 w-3.5 shrink-0 text-[var(--muted)]"
-      />
-    ) : null;
 
   useEffect(() => {
     if (!open) return;
@@ -124,7 +114,6 @@ export function MobileNav() {
                         : ""}
                       {getStationDisplayName(station.name)}
                     </span>
-                    {externalIcon(station)}
                   </button>
                 ))
               )}
@@ -162,7 +151,6 @@ export function MobileNav() {
                     <span className="line-clamp-1">
                       {getStationDisplayName(station.name)}
                     </span>
-                    {externalIcon(station)}
                   </button>
                 ))
               )}
