@@ -142,6 +142,28 @@ export function getPrimaryGenre(station: Station): Genre | undefined {
   ).find((genre) => genre !== undefined);
 }
 
+/**
+ * The stations next/previous should move through once `station` plays: those
+ * of `stations` with the same primary genre, in the same order. Null when it
+ * has no genre, or no other station shares it.
+ */
+export function getGenreQueue(
+  station: Station,
+  stations: Station[],
+): Station[] | null {
+  const genre = getPrimaryGenre(station);
+  if (!genre) return null;
+  const queue = stations.filter(
+    (item) =>
+      item.stationuuid === station.stationuuid ||
+      getPrimaryGenre(item) === genre,
+  );
+  if (!queue.some((item) => item.stationuuid === station.stationuuid)) {
+    queue.unshift(station);
+  }
+  return queue.length > 1 ? queue : null;
+}
+
 // The last three are Christian stations whose listing doesn't say so; their
 // streams do.
 const NON_HINDU_PATTERN =

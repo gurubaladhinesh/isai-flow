@@ -54,6 +54,15 @@ describe("StationDirectory", () => {
     expect(playStation).toHaveBeenCalledWith(bakthi, [retro, bakthi, vijay]);
   });
 
+  it("keeps next/previous to the station's genre, whatever is on screen", () => {
+    const other = makeStation({ name: "Amman Bakthi" });
+    render(
+      <StationDirectory stations={[bakthi, vijay]} catalogue={[...stations, other]} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Play Tamil Bakthi" }));
+    expect(playStation).toHaveBeenCalledWith(bakthi, [other, bakthi]);
+  });
+
   it("pauses the station that is playing", () => {
     setPlayer(bakthi, true);
     render(<StationDirectory stations={stations} />);

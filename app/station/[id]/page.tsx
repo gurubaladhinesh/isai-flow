@@ -40,10 +40,12 @@ import {
   getStationLanguage,
   isBlockedStation,
   parseStationTags,
+  type Station,
 } from "@/src/lib/station";
 import {
   GENRES,
   LOCATIONS,
+  getGenreQueue,
   getRelatedStations,
   stationMatchesGenre,
   stationMatchesLocation,
@@ -222,6 +224,23 @@ export default async function StationPage({ params }: PageProps) {
 
   const catalogue = await getAllTamilStations().catch(() => []);
   const relatedStations = getRelatedStations(station, catalogue, 12);
+  // Next/previous stay in the genre of the station that was played.
+  const genreStations = getGenreQueue(station, catalogue) ?? [];
+  const nearbyStations = [
+    ...new Map(
+      [station, ...relatedStations, ...genreStations].map((item) => [
+        item.stationuuid,
+        item,
+      ]),
+    ).values(),
+  ];
+  const queueFor = (item: Station) =>
+    getGenreQueue(item, nearbyStations) ?? [
+      item,
+      ...relatedStations.filter(
+        (other) => other.stationuuid !== item.stationuuid,
+      ),
+    ];
   const browseLinks = [
     ...GENRES.filter((genre) => stationMatchesGenre(station, genre)).map(
       (genre) => ({ href: `/genre/${genre.slug}`, label: genre.label }),
@@ -332,7 +351,7 @@ export default async function StationPage({ params }: PageProps) {
             <div className="col-span-2 max-sm:order-1">
               <StationPlayControls
                 station={station}
-                queue={[station, ...relatedStations]}
+                queue={queueFor(station)}
               />
             </div>
             {insecureOnly ? (
@@ -346,7 +365,7 @@ export default async function StationPage({ params }: PageProps) {
                     <span className="mt-3 block">
                       <PlayStationButton
                         station={playableAlternative}
-                        queue={[playableAlternative, ...relatedStations]}
+                        queue={queueFor(playableAlternative)}
                         place="http_only_alternative"
                       />
                     </span>
@@ -466,7 +485,11 @@ export default async function StationPage({ params }: PageProps) {
               More Tamil radio stations you might enjoy.
             </p>
           </div>
-          <StationGrid stations={relatedStations} queue={relatedStations} />
+          <StationGrid
+            stations={relatedStations}
+            queue={nearbyStations}
+            followGenre
+          />
         </section>
       ) : null}
     </div>

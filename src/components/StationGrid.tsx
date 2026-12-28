@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Heart, CirclePlay } from "lucide-react";
 import type { Station } from "@/src/lib/station";
 import { usePlayer } from "@/src/context/PlayerContext";
+import { getGenreQueue } from "@/src/lib/categories";
 import { getStationUrl } from "@/src/lib/slug";
 import { getStationDisplayName, getStationPlace } from "@/src/lib/station";
 import { StationArtworkThumb } from "@/src/components/StationArtwork";
@@ -16,6 +17,8 @@ interface StationGridProps {
   priorityCount?: number;
   /** The list next/previous move through; defaults to `stations`. */
   queue?: Station[];
+  /** Keeps next/previous to the stations of `queue` in the played genre. */
+  followGenre?: boolean;
   emptyMessage?: string;
   loadTriggerIndex?: number;
   onLoadTrigger?: (node: HTMLDivElement | null) => void;
@@ -128,6 +131,7 @@ export function StationGrid({
   loadingCount = 0,
   priorityCount = 0,
   queue,
+  followGenre = false,
   emptyMessage = "No stations match your search. Try another name or tag.",
   loadTriggerIndex,
   onLoadTrigger,
@@ -136,9 +140,13 @@ export function StationGrid({
 
   const handlePlay = useCallback(
     (station: Station) => {
-      playStation(station, queue ?? stations);
+      const list = queue ?? stations;
+      playStation(
+        station,
+        (followGenre && getGenreQueue(station, list)) || list,
+      );
     },
-    [playStation, queue, stations],
+    [playStation, queue, stations, followGenre],
   );
 
   if (stations.length === 0 && loadingCount === 0) {
