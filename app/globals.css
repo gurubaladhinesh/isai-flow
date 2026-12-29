@@ -141,17 +141,61 @@
     background-size: 48px 48px;
   }
 
-  .animate-eq {
-    animation: eq-bounce 0.9s ease-in-out infinite;
+  /* The base style is what shows when reduced motion stops the animation. */
+  .animate-pulse-ring {
+    opacity: 0.12;
+    transform: scale(1.2);
+    animation: pulse-ring 2.4s ease-in-out infinite;
   }
 
-  @keyframes eq-bounce {
+  @keyframes pulse-ring {
     0%,
     100% {
-      transform: scaleY(0.35);
+      opacity: 0.28;
+      transform: scale(1);
     }
     50% {
-      transform: scaleY(1);
+      opacity: 0.12;
+      transform: scale(1.36);
+    }
+  }
+
+  /* First page load, 3 seconds in all; see src/lib/intro.ts. */
+  .animate-intro-blink {
+    animation: intro-blink 1s ease-in-out 3;
+  }
+
+  @keyframes intro-blink {
+    50% {
+      box-shadow: 0 0 0 5px
+        color-mix(in srgb, var(--accent) 40%, transparent);
+    }
+  }
+
+  /* Each genre chip fills with its own colour, one after another. */
+  .animate-intro-fill {
+    animation: intro-fill 0.9s ease-in-out;
+    animation-delay: calc(var(--intro-index) * 0.35s);
+  }
+
+  @keyframes intro-fill {
+    35%,
+    60% {
+      background: var(--intro-color);
+      color: #fff;
+    }
+  }
+
+  .animate-intro-wiggle {
+    animation: intro-wiggle 0.75s ease-in-out 4;
+  }
+
+  @keyframes intro-wiggle {
+    25% {
+      transform: rotate(-16deg) scale(1.25);
+    }
+    75% {
+      transform: rotate(16deg) scale(1.25);
     }
   }
 

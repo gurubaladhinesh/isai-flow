@@ -7,7 +7,7 @@ import { PlayerBar } from "@/src/components/PlayerBar";
 import { MobileNav } from "@/src/components/MobileNav";
 import { Footer } from "@/src/components/Footer";
 import { GoogleAnalytics } from "@/src/components/GoogleAnalytics";
-import { InstallBanner } from "@/src/components/InstallApp";
+import { InstallHeaderPrompt } from "@/src/components/InstallApp";
 import { ServiceWorkerRegister } from "@/src/components/ServiceWorkerRegister";
 import { SITE_NAME, SITE_URL } from "@/src/lib/site";
 import { buildOrganizationJsonLd, buildWebsiteJsonLd } from "@/src/lib/seo";
@@ -123,7 +123,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
             <main className="relative min-w-0 flex-1">
               <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-mesh opacity-60" />
               <div className="flex w-full flex-col gap-4 px-4 pb-8 pt-3 sm:gap-6 sm:px-6 sm:pb-10 sm:pt-7">
-                <div className="flex items-center justify-between md:hidden">
+                <div className="flex flex-wrap items-center justify-between md:hidden">
                   <div className="flex items-center gap-3">
                     <div
                       className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--accent-deep)] text-lg font-semibold text-[var(--accent-bright)] shadow-[0_6px_18px_rgba(37,140,122,0.18)]"
@@ -141,6 +141,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
                       </div>
                     </div>
                   </div>
+                  <InstallHeaderPrompt />
                   <MobileNav />
                 </div>
                 {children}
@@ -148,7 +149,6 @@ export default function RootLayout({ children }: RootLayoutProps) {
               </div>
             </main>
           </div>
-          <InstallBanner />
           <PlayerBar />
         </PlayerProvider>
         <ServiceWorkerRegister />

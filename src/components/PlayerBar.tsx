@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Cast,
   Heart,
@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
+import { isIntroOn, isIntroOnServer, subscribeIntro } from "@/src/lib/intro";
 import { getStationUrl } from "@/src/lib/slug";
 import { formatDataPerHour, isInsecureOnly } from "@/src/lib/stream";
 import {
@@ -88,22 +89,13 @@ function StationHoverCard({ station, id }: { station: Station; id: string }) {
   );
 }
 
-function Equalizer({ active }: { active: boolean }) {
+/** Soft rings that swell behind the play button while a station is live. */
+function PulseRing() {
   return (
-    <div className="flex h-8 items-end gap-0.5" aria-hidden>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <span
-          key={i}
-          className={`w-1 origin-bottom rounded-full bg-[var(--accent-bright)] ${
-            active ? "animate-eq" : "scale-y-[0.25] opacity-40"
-          }`}
-          style={{
-            height: "100%",
-            animationDelay: active ? `${i * 0.12}s` : undefined,
-          }}
-        />
-      ))}
-    </div>
+    <span className="pointer-events-none absolute inset-0" aria-hidden>
+      <span className="animate-pulse-ring absolute inset-0 rounded-full bg-[var(--accent)]" />
+      <span className="animate-pulse-ring absolute inset-0 rounded-full bg-[var(--accent)] [animation-delay:-1.2s]" />
+    </span>
   );
 }
 
@@ -187,6 +179,11 @@ export function PlayerBar() {
   const favorited = currentStation
     ? isFavorite(currentStation.stationuuid)
     : false;
+  const introOn = useSyncExternalStore(
+    subscribeIntro,
+    isIntroOn,
+    isIntroOnServer,
+  );
   const live = Boolean(isPlaying && currentStation && !isBuffering);
 
   const skipButtonClass =
@@ -268,10 +265,6 @@ export function PlayerBar() {
         </div>
 
         <div className="flex flex-none items-center justify-center gap-1 sm:flex-1 sm:gap-3">
-          <div className="hidden lg:block">
-            <Equalizer active={live} />
-          </div>
-
           <button
             type="button"
             onClick={toggleShuffle}
@@ -303,19 +296,24 @@ export function PlayerBar() {
             <SkipBack className="h-4 w-4 fill-current" />
           </button>
 
-          <button
-            type="button"
-            onClick={togglePlay}
-            className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:scale-105 hover:bg-[var(--accent-bright)]"
-            aria-label={playLabel}
-            title={`${playLabel} (Space)`}
-          >
-            {isPlaying ? (
-              <Pause className="h-5 w-5 fill-current" />
-            ) : (
-              <Play className="h-5 w-5 translate-x-0.5 fill-current" />
-            )}
-          </button>
+          <div className="relative flex-none">
+            {live ? <PulseRing /> : null}
+            <button
+              type="button"
+              onClick={togglePlay}
+              className={`relative flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:scale-105 hover:bg-[var(--accent-bright)] ${
+                introOn && !isPlaying ? "animate-intro-blink" : ""
+              }`}
+              aria-label={playLabel}
+              title={`${playLabel} (Space)`}
+            >
+              {isPlaying ? (
+                <Pause className="h-5 w-5 fill-current" />
+              ) : (
+                <Play className="h-5 w-5 translate-x-0.5 fill-current" />
+              )}
+            </button>
+          </div>
 
           <button
             type="button"
@@ -327,10 +325,6 @@ export function PlayerBar() {
           >
             <SkipForward className="h-4 w-4 fill-current" />
           </button>
-
-          <div className="hidden lg:block">
-            <Equalizer active={live} />
-          </div>
         </div>
 
         <div className="flex flex-none items-center justify-end gap-1 sm:flex-1 sm:gap-2">

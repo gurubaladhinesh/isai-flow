@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, Gauge, Search, Shuffle, X } from "lucide-react";
@@ -31,6 +32,12 @@ import {
   smoothScrollIntoView,
   smoothScrollTo,
 } from "@/src/lib/scroll";
+import {
+  isIntroOn,
+  isIntroOnServer,
+  startIntro,
+  subscribeIntro,
+} from "@/src/lib/intro";
 import { isLowDataStation, LOW_DATA_MAX_KBPS } from "@/src/lib/stream";
 import {
   isLowDataOn,
@@ -102,6 +109,13 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
     readNoLowDataState,
   );
   const lowData = isLowDataOn(lowDataState);
+
+  const introOn = useSyncExternalStore(
+    subscribeIntro,
+    isIntroOn,
+    isIntroOnServer,
+  );
+  useEffect(startIntro, []);
 
   useEffect(() => refreshStoredStations(stations), [stations]);
 
@@ -376,7 +390,9 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
         key={option.id}
         type="button"
         onClick={() => handleFilter(option.id)}
-        className={chipClass(active)}
+        className={`${chipClass(active)} ${
+          introOn && option.color && !active ? "animate-intro-fill" : ""
+        }`}
         style={
           option.color
             ? active
@@ -385,7 +401,12 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
                   borderColor: option.color,
                   color: "#fff",
                 }
-              : { background: option.tint, color: option.color }
+              : ({
+                  background: option.tint,
+                  color: option.color,
+                  "--intro-color": option.color,
+                  "--intro-index": genreFilters.indexOf(option),
+                } as CSSProperties)
             : undefined
         }
         aria-pressed={active}
@@ -468,7 +489,9 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
             aria-label="Surprise me: play a random Tamil station"
             title="Play a random Tamil station (S)"
           >
-            <Shuffle className="h-4 w-4" />
+            <Shuffle
+              className={`h-4 w-4 ${introOn ? "animate-intro-wiggle" : ""}`}
+            />
             <span className="hidden sm:inline">Surprise me</span>
           </button>
         </div>
