@@ -161,6 +161,29 @@ describe("RightNow", () => {
     expect(screen.getByText("Tamil Bakthi")).toBeTruthy();
   });
 
+  it("shows a festival on its day until the listener chooses a time", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2027, 0, 13, 23, 59));
+    render(<RightNow stations={stations} />);
+    expect(screen.queryByRole("button", { name: "Pongal" })).toBeNull();
+
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.getByText(/இனிய பொங்கல்/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Share on WhatsApp" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Night" }));
+    expect(screen.queryByText(/இனிய பொங்கல்/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pongal" }));
+    expect(screen.getByText(/இனிய பொங்கல்/)).toBeTruthy();
+  });
+
+  it("can show a festival early, from the page's address", () => {
+    window.history.replaceState(null, "", "/?festival=pongal");
+    render(<RightNow stations={stations} />);
+    window.history.replaceState(null, "", "/");
+    expect(screen.getByText(/இனிய பொங்கல்/)).toBeTruthy();
+  });
+
   it("is built on the server without guessing the time", () => {
     const html = renderToString(<RightNow stations={stations} />);
     expect(html).toContain("Vijay FM");

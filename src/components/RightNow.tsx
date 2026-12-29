@@ -7,9 +7,11 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Pause, Play } from "lucide-react";
+import { MessageCircle, Pause, Play } from "lucide-react";
+import { FestivalArt } from "@/src/components/FestivalArt";
 import { SkyArc } from "@/src/components/SkyArc";
 import { usePlayer } from "@/src/context/PlayerContext";
+import { trackEvent } from "@/src/lib/analytics";
 import { getPrimaryGenre } from "@/src/lib/categories";
 import {
   isLowDataOn,
@@ -27,6 +29,12 @@ import {
   readFailedIds,
   subscribeFailedStations,
 } from "@/src/lib/failed-stations";
+import {
+  getFestival,
+  getFestivalById,
+  getFestivalShareUrl,
+  pickFestivalStations,
+} from "@/src/lib/festivals";
 import {
   getStationDisplayName,
   getStationPlace,
@@ -52,6 +60,19 @@ const readMinutes = () => {
 // The page is built ahead of time, so the server can't know the listener's
 // clock: it sends the most played stations, and the browser takes over.
 const readNoMinutes = () => null;
+/**
+ * The ID of today's festival on the listener's calendar, or "". Adding
+ * ?festival=pongal to the address shows one before its day.
+ */
+const readFestivalId = () => {
+  const preview = new URLSearchParams(window.location.search).get("festival");
+  if (preview && getFestivalById(preview)) return preview;
+  const now = new Date();
+  const two = (value: number) => String(value).padStart(2, "0");
+  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  return getFestival(day)?.id ?? "";
+};
+const readNoFestivalId = () => "";
 const readNoLowDataState = () => "" as const;
 const readNoFailedIds = () => "";
 
@@ -60,7 +81,17 @@ const readNoFailedIds = () => "";
 const SWIPE_ROW =
   "-mx-5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:overflow-visible sm:px-0";
 
-/** The top of the home page: stations that suit the listener's time of day. */
+// Wide screens show the sky, or a festival's drawing, on the right.
+const SKY_PLACE =
+  "lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center";
+
+const TIME_BUTTON =
+  "min-h-11 shrink-0 rounded-full border border-current px-[7px] text-xs font-medium sm:px-3.5 sm:text-sm sm:pointer-fine:min-h-9 focus-visible:outline-current";
+
+/**
+ * The top of the home page: stations that suit the listener's time of day, or
+ * the festival if there is one today.
+ */
 export function RightNow({ stations }: { stations: Station[] }) {
   const {
     playStation,
@@ -78,7 +109,12 @@ export function RightNow({ stations }: { stations: Station[] }) {
   const clockPartId =
     minutes === null ? null : getDayPartId(Math.floor(minutes / 60));
   const [chosenPartId, setChosenPartId] = useState<DayPartId | null>(null);
-  const partId = chosenPartId ?? clockPartId;
+  const todaysFestival = getFestivalById(
+    useSyncExternalStore(subscribeClock, readFestivalId, readNoFestivalId),
+  );
+  // It shows first, until the listener chooses a time of day.
+  const festival = chosenPartId ? null : todaysFestival;
+  const partId = festival ? null : (chosenPartId ?? clockPartId);
   const part = DAY_PARTS.find((item) => item.id === partId) ?? null;
   // The sun shows the real time; for another part of the day, its middle.
   const skyMinutes =
@@ -94,15 +130,15 @@ export function RightNow({ stations }: { stations: Station[] }) {
   );
   const picks = useMemo(() => {
     const failed = new Set(failedIds.split(","));
-    return pickStations(
-      stations.filter(
-        (station) =>
-          !failed.has(station.stationuuid) &&
-          (!lowData || isLowDataStation(station)),
-      ),
-      part,
+    const working = stations.filter(
+      (station) =>
+        !failed.has(station.stationuuid) &&
+        (!lowData || isLowDataStation(station)),
     );
-  }, [stations, part, lowData, failedIds]);
+    return festival
+      ? pickFestivalStations(working, festival)
+      : pickStations(working, part);
+  }, [stations, part, festival, lowData, failedIds]);
 
   // Until a station is chosen, the player bar's play button starts one of these.
   useEffect(() => {
@@ -127,10 +163,15 @@ export function RightNow({ stations }: { stations: Station[] }) {
     // Turning the phone changes what fits.
     window.addEventListener("resize", showSelected);
     return () => window.removeEventListener("resize", showSelected);
-  }, [partId]);
+  }, [partId, festival]);
 
-  const background = part?.background ?? "#d6f0ea";
-  const foreground = part?.foreground ?? "#14211d";
+  const { background, foreground } = festival ??
+    part ?? { background: "#d6f0ea", foreground: "#14211d" };
+  const selectedStyle = {
+    background: foreground,
+    color: background,
+    borderColor: foreground,
+  };
 
   return (
     <header
@@ -143,15 +184,38 @@ export function RightNow({ stations }: { stations: Station[] }) {
           <h1 className="sr-only sm:not-sr-only sm:text-sm sm:font-medium">
             Live Tamil radio, tuned for listening
           </h1>
-          <p className="flex min-h-[2.1em] max-w-3xl items-end text-balance font-display text-2xl font-semibold leading-[1.05] tracking-tight sm:mt-1 sm:min-h-0 sm:text-3xl">
-            {part?.title ?? "Film hits, bakthi, Carnatic and FM"}
+          <p
+            className={`flex max-w-3xl items-end text-balance font-display text-2xl font-semibold tracking-tight sm:mt-1 sm:min-h-0 sm:text-3xl ${
+              // Tamil letters are taller, so they need more room between lines.
+              festival ? "leading-tight" : "min-h-[2.1em] leading-[1.05]"
+            }`}
+          >
+            {festival?.title ?? part?.title ?? "Film hits, bakthi, Carnatic and FM"}
           </p>
+          {festival ? (
+            <div className="mt-1 flex items-center justify-between gap-3 text-sm sm:justify-start sm:gap-4">
+              <p className="min-w-0">{festival.subtitle}</p>
+              <a
+                href={getFestivalShareUrl(festival)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() =>
+                  trackEvent("festival_share", { festival: festival.id })
+                }
+                aria-label="Share on WhatsApp"
+                className="flex min-h-11 shrink-0 items-center gap-1.5 font-medium underline underline-offset-4 focus-visible:outline-current sm:pointer-fine:min-h-9"
+              >
+                <MessageCircle aria-hidden className="h-4 w-4" />
+                Share
+              </a>
+            </div>
+          ) : null}
         </div>
-        <SkyArc
-          part={part}
-          minutes={skyMinutes}
-          className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center"
-        />
+        {festival ? (
+          <FestivalArt art={festival.art} className={SKY_PLACE} />
+        ) : (
+          <SkyArc part={part} minutes={skyMinutes} className={SKY_PLACE} />
+        )}
         <div className="min-w-0 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
           <div
             ref={timesRef}
@@ -159,6 +223,17 @@ export function RightNow({ stations }: { stations: Station[] }) {
             aria-label="Time of day"
             className={`flex gap-1 py-1 sm:flex-wrap sm:gap-2 sm:py-0 ${SWIPE_ROW}`}
           >
+            {todaysFestival ? (
+              <button
+                type="button"
+                onClick={() => setChosenPartId(null)}
+                aria-pressed={festival !== null}
+                className={TIME_BUTTON}
+                style={festival ? selectedStyle : undefined}
+              >
+                {todaysFestival.label}
+              </button>
+            ) : null}
             {DAY_PARTS.map((item) => {
               const selected = item.id === partId;
               return (
@@ -168,12 +243,8 @@ export function RightNow({ stations }: { stations: Station[] }) {
                   onClick={() => setChosenPartId(item.id)}
                   aria-pressed={selected}
                   title={item.hours}
-                  className="min-h-11 shrink-0 rounded-full border border-current px-[7px] text-xs font-medium sm:px-3.5 sm:text-sm sm:pointer-fine:min-h-9 focus-visible:outline-current"
-                  style={
-                    selected
-                      ? { background: foreground, color: background, borderColor: foreground }
-                      : undefined
-                  }
+                  className={TIME_BUTTON}
+                  style={selected ? selectedStyle : undefined}
                 >
                   {item.label}
                 </button>
@@ -181,14 +252,14 @@ export function RightNow({ stations }: { stations: Station[] }) {
             })}
           </div>
           {/* Smaller screens have no room for the hours; the sky shows them. */}
-          <span className="hidden text-sm xl:ml-2 xl:inline">{part?.hours ?? "Most played"}</span>
+          <span className="hidden text-sm xl:ml-2 xl:inline">{festival ? "" : (part?.hours ?? "Most played")}</span>
         </div>
       </div>
 
       {picks.length > 0 ? (
         <ul
           // A new time of day starts from its first station again.
-          key={partId}
+          key={festival?.id ?? partId}
           aria-label="Suggested stations"
           // Phones show three stations at a time, one below the other, with
           // the next three peeking in from the edge. Those fill the width, so

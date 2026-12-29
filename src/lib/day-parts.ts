@@ -123,7 +123,7 @@ export const PICK_COUNT = 6;
  */
 export function pickStations(
   stations: Station[],
-  part: DayPart | null,
+  part: { id: string; genres: string[] } | null,
   limit = PICK_COUNT,
 ): Station[] {
   const usable = stations.filter(
