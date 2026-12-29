@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import data from "@/src/data/stations.json";
 import { GENRES } from "@/src/lib/categories";
@@ -11,9 +12,18 @@ import { makeStation } from "@/src/test/stations";
 
 const pongal = FESTIVALS.find((festival) => festival.id === "pongal")!;
 
+/** WCAG relative luminance of "#rrggbb". */
+function getLuminance(color: string): number {
+  const [red, green, blue] = [1, 3, 5].map((start) => {
+    const value = parseInt(color.slice(start, start + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
 describe("FESTIVALS", () => {
   it("has valid dates and different IDs", () => {
-    for (const { from, to } of FESTIVALS) {
+    for (const [from, to] of FESTIVALS.flatMap(({ dates }) => dates)) {
       expect(from).toMatch(/^(\d{4}-)?\d\d-\d\d$/);
       expect(to).toHaveLength(from.length);
       expect(from <= to).toBe(true);
@@ -29,6 +39,14 @@ describe("FESTIVALS", () => {
       expect(slugs).toEqual(expect.arrayContaining(festival.stations));
       expect(genres).toEqual(expect.arrayContaining(festival.genres));
     }
+  });
+
+  it.each(FESTIVALS)("$id has its drawing and readable colours", (festival) => {
+    expect(existsSync(`public/festivals/${festival.art}.svg`)).toBe(true);
+    const [dark, light] = [festival.background, festival.foreground]
+      .map(getLuminance)
+      .sort((a, b) => a - b);
+    expect((light + 0.05) / (dark + 0.05)).toBeGreaterThan(7);
   });
 });
 
@@ -46,8 +64,42 @@ describe("getFestival", () => {
     ["2035-01-06", "rahman"],
     ["2035-01-14", "pongal"],
     ["2028-02-14", undefined],
+    ["2027-01-21", undefined],
+    ["2027-01-22", "thaipusam"],
+    ["2027-01-25", "thyagaraja"],
+    ["2027-01-26", "republic-day"],
+    ["2028-01-26", "republic-day"],
+    ["2027-02-13", "radio-day"],
+    ["2027-03-06", "shivaratri"],
+    ["2027-03-10", "ramzan"],
+    ["2027-04-14", "tamil-new-year"],
+    ["2027-06-02", "ilaiyaraaja"],
+    ["2027-06-24", "kannadasan-100"],
+    ["2028-06-24", undefined],
+    ["2027-08-03", "aadi-perukku"],
+    ["2027-08-15", "independence-day"],
+    ["2027-09-04", "vinayagar-chaturthi"],
+    ["2027-10-09", "ayudha-pooja"],
+    ["2027-10-28", "deepavali"],
+    ["2028-10-28", undefined],
+    ["2027-12-11", "karthigai-deepam"],
+    ["2027-12-16", undefined],
+    ["2027-12-25", "christmas"],
   ])("on %s is %s", (day, id) => {
-    expect(getFestival(day)?.id).toBe(id);
+    expect(getFestival(day, "morning")?.id).toBe(id);
+  });
+
+  it.each([
+    ["2026-12-15", undefined],
+    ["2026-12-16", "margazhi"],
+    ["2026-12-25", "christmas"],
+    ["2026-12-31", "margazhi"],
+    ["2027-01-01", "margazhi"],
+    ["2027-01-06", "rahman-60"],
+    ["2027-01-13", "margazhi"],
+    ["2027-01-14", "pongal"],
+  ])("at dawn on %s is %s", (day, id) => {
+    expect(getFestival(day, "dawn")?.id).toBe(id);
   });
 });
 
@@ -68,6 +120,16 @@ describe("pickFestivalStations", () => {
     expect(pickFestivalStations([covai, hello, blocked], pongal, 1)).toEqual([
       hello,
     ]);
+  });
+});
+
+describe("pickFestivalStations for hand-picked stations", () => {
+  it("allows one that isn't marked as Tamil, but only from the list", () => {
+    const margazhi = FESTIVALS.find(({ id }) => id === "margazhi")!;
+    const blank = { language: "", tags: "" };
+    const raagam = makeStation({ ...blank, name: "AIR Raagam", slug: "air-raagam" });
+    const other = makeStation({ ...blank, name: "Raagam", slug: "other-raagam" });
+    expect(pickFestivalStations([other, raagam], margazhi)).toEqual([raagam]);
   });
 });
 

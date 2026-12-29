@@ -164,14 +164,31 @@ export function getGenreQueue(
   return queue.length > 1 ? queue : null;
 }
 
-// The last three are Christian stations whose listing doesn't say so; their
+// The last three Christian ones are stations whose listing doesn't say so; their
 // streams do.
-const NON_HINDU_PATTERN =
-  /christ|catholic|church|gospel|jesus|yesu|jehovah|bible|islam|muslim|quran|buddh|sikh|gurbani|\bjain|god'?s blessing|healer radio|sweety fm/;
+const FAITH_PATTERNS = {
+  Christian:
+    /christ|catholic|church|gospel|jesus|yesu|jehovah|bible|god'?s blessing|healer radio|sweety fm/,
+  Islamic: /islam|muslim|quran/,
+};
+const OTHER_FAITHS_PATTERN = /buddh|sikh|gurbani|\bjain/;
+
+export type Faith = keyof typeof FAITH_PATTERNS;
+
+/** For search, so that "christian" finds stations that don't say it. */
+export function getFaith(station: Station): Faith | undefined {
+  const haystack = stationHaystack(station);
+  return (Object.keys(FAITH_PATTERNS) as Faith[]).find((faith) =>
+    FAITH_PATTERNS[faith].test(haystack),
+  );
+}
 
 /** A religious station of a religion other than Hinduism. */
 export function isNonHinduReligious(station: Station): boolean {
-  return NON_HINDU_PATTERN.test(stationHaystack(station));
+  return (
+    getFaith(station) !== undefined ||
+    OTHER_FAITHS_PATTERN.test(stationHaystack(station))
+  );
 }
 
 /**

@@ -7,8 +7,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import Link from "next/link";
 import { MessageCircle, Pause, Play } from "lucide-react";
-import { FestivalArt } from "@/src/components/FestivalArt";
 import { SkyArc } from "@/src/components/SkyArc";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { trackEvent } from "@/src/lib/analytics";
@@ -70,7 +70,7 @@ const readFestivalId = () => {
   const now = new Date();
   const two = (value: number) => String(value).padStart(2, "0");
   const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-  return getFestival(day)?.id ?? "";
+  return getFestival(day, getDayPartId(now.getHours()))?.id ?? "";
 };
 const readNoFestivalId = () => "";
 const readNoLowDataState = () => "" as const;
@@ -87,6 +87,9 @@ const SKY_PLACE =
 
 const TIME_BUTTON =
   "min-h-11 shrink-0 rounded-full border border-current px-[7px] text-xs font-medium sm:px-3.5 sm:text-sm sm:pointer-fine:min-h-9 focus-visible:outline-current";
+
+const FESTIVAL_LINK =
+  "flex min-h-11 shrink-0 items-center gap-1.5 font-medium underline underline-offset-4 focus-visible:outline-current sm:pointer-fine:min-h-9";
 
 /**
  * The top of the home page: stations that suit the listener's time of day, or
@@ -179,7 +182,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
       style={{ background, color: foreground }}
     >
       {/* Wide screens put the sky beside the title and times, to stay low. */}
-      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-10">
+      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-4">
         <div className="min-w-0 lg:self-end">
           <h1 className="sr-only sm:not-sr-only sm:text-sm sm:font-medium">
             Live Tamil radio, tuned for listening
@@ -195,6 +198,14 @@ export function RightNow({ stations }: { stations: Station[] }) {
           {festival ? (
             <div className="mt-1 flex items-center justify-between gap-3 text-sm sm:justify-start sm:gap-4">
               <p className="min-w-0">{festival.subtitle}</p>
+              {festival.faith ? (
+                <Link
+                  href={`/?q=${festival.faith.toLowerCase()}#all-stations`}
+                  className={FESTIVAL_LINK}
+                >
+                  {festival.faith} stations
+                </Link>
+              ) : null}
               <a
                 href={getFestivalShareUrl(festival)}
                 target="_blank"
@@ -203,7 +214,7 @@ export function RightNow({ stations }: { stations: Station[] }) {
                   trackEvent("festival_share", { festival: festival.id })
                 }
                 aria-label="Share on WhatsApp"
-                className="flex min-h-11 shrink-0 items-center gap-1.5 font-medium underline underline-offset-4 focus-visible:outline-current sm:pointer-fine:min-h-9"
+                className={FESTIVAL_LINK}
               >
                 <MessageCircle aria-hidden className="h-4 w-4" />
                 Share
@@ -212,7 +223,16 @@ export function RightNow({ stations }: { stations: Station[] }) {
           ) : null}
         </div>
         {festival ? (
-          <FestivalArt art={festival.art} className={SKY_PLACE} />
+          // In place of the sky. Smaller on phones, to make up for the line with
+          // the share link.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={`/festivals/${festival.art}.svg`}
+            alt=""
+            width={492}
+            height={134}
+            className={`mx-auto h-auto w-full max-w-40 shrink-0 sm:max-w-80 lg:mx-0 lg:w-80 ${SKY_PLACE}`}
+          />
         ) : (
           <SkyArc part={part} minutes={skyMinutes} className={SKY_PLACE} />
         )}
