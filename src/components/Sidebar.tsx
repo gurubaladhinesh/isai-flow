@@ -7,10 +7,10 @@ import { BookOpen, Clock, Heart, Info, Library } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { InstallAppButton } from "@/src/components/InstallApp";
 import { RecentStations } from "@/src/components/RecentStations";
-import { getStationUrl } from "@/src/lib/slug";
 import { smoothScrollIntoView } from "@/src/lib/scroll";
 import { getStationDisplayName, type Station } from "@/src/lib/station";
 
+/** A favorite station. The whole row plays it. */
 function StationListItem({
   station,
   onPlay,
@@ -20,30 +20,20 @@ function StationListItem({
   onPlay: () => void;
   isActive?: boolean;
 }) {
+  const name = getStationDisplayName(station.name);
   return (
-    <div
-      className={`flex min-h-9 w-full items-center gap-1 rounded-lg px-1 short:min-h-8 transition ${
+    <button
+      type="button"
+      onClick={onPlay}
+      aria-label={`Play ${name}`}
+      className={`flex min-h-9 w-full items-center rounded-lg px-2.5 py-2 text-left text-[12px] transition short:min-h-8 ${
         isActive
           ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
           : "text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
       }`}
     >
-      <Link
-        href={getStationUrl(station)}
-        prefetch={false}
-        className="min-w-0 flex-1 truncate px-1.5 py-2 text-[12px]"
-      >
-        {getStationDisplayName(station.name)}
-      </Link>
-      <button
-        type="button"
-        onClick={onPlay}
-        className="shrink-0 px-2 py-2 text-[10px] text-[var(--muted)] hover:text-[var(--accent-bright)]"
-        aria-label={`Play ${getStationDisplayName(station.name)}`}
-      >
-        {station.bitrate ? `${station.bitrate} kbps` : "Play"}
-      </button>
-    </div>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+    </button>
   );
 }
 
