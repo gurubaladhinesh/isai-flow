@@ -1,3 +1,4 @@
+import { getFaith } from "@/src/lib/categories";
 import {
   getStationDisplayName,
   normalizeText,
@@ -6,7 +7,7 @@ import {
 
 /**
  * True when every word of the query appears in the station's name,
- * readable name, place or tags. Accents are ignored.
+ * readable name, place, tags or religion. Accents are ignored.
  */
 export function stationMatchesQuery(station: Station, query: string): boolean {
   const words = normalizeText(query).split(/\s+/).filter(Boolean);
@@ -20,6 +21,7 @@ export function stationMatchesQuery(station: Station, query: string): boolean {
       station.state,
       station.tags,
       station.language,
+      getFaith(station),
     ]
       .filter(Boolean)
       .join(" "),

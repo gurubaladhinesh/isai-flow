@@ -109,7 +109,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
         className={`${outfit.variable} ${notoTamil.variable} flex min-h-screen flex-col text-[var(--text)]`}
         style={
           {
-            ["--font-display" as string]: "var(--font-outfit), system-ui, sans-serif",
+            ["--font-display" as string]: "var(--font-outfit), var(--font-noto-tamil), system-ui, sans-serif",
             ["--font-body" as string]:
               "var(--font-noto-tamil), var(--font-outfit), system-ui, sans-serif",
             fontFamily: "var(--font-body)",

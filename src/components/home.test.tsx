@@ -100,7 +100,7 @@ describe("RightNow", () => {
 
   it("follows the listener's clock until they choose a time", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
+    vi.setSystemTime(new Date(2026, 1, 5, 5, 0));
     render(<RightNow stations={stations} />);
     expect(screen.getByText(/Bakthi and Carnatic/)).toBeTruthy();
     expect(firstPick()).toContain("Tamil Bakthi");
@@ -112,7 +112,7 @@ describe("RightNow", () => {
 
   it("plays a pick with the picks as its queue", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
+    vi.setSystemTime(new Date(2026, 1, 5, 5, 0));
     render(<RightNow stations={stations} />);
     fireEvent.click(screen.getByRole("button", { name: "Play Vijay FM" }));
     expect(playStation).toHaveBeenCalledWith(
@@ -124,7 +124,7 @@ describe("RightNow", () => {
 
   it("gives the player bar's play button the picks on screen", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
+    vi.setSystemTime(new Date(2026, 1, 5, 5, 0));
     const { unmount } = render(<RightNow stations={stations} />);
     expect(setStartPool).toHaveBeenLastCalledWith([bakthi, vijay, retro]);
     fireEvent.click(screen.getByRole("button", { name: "Night" }));
@@ -135,7 +135,7 @@ describe("RightNow", () => {
 
   it("moves the sun with the clock", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 0, 5, 16, 0));
+    vi.setSystemTime(new Date(2026, 1, 5, 16, 0));
     const { container } = render(<RightNow stations={stations} />);
     const sun = () => {
       const place = container
@@ -153,7 +153,7 @@ describe("RightNow", () => {
 
   it("stops suggesting a station that fails, for half an hour", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 0, 5, 5, 0));
+    vi.setSystemTime(new Date(2026, 1, 5, 5, 0));
     render(<RightNow stations={stations} />);
     act(() => markStationFailed(bakthi.stationuuid));
     expect(screen.queryByText("Tamil Bakthi")).toBeNull();
@@ -182,6 +182,26 @@ describe("RightNow", () => {
     render(<RightNow stations={stations} />);
     window.history.replaceState(null, "", "/");
     expect(screen.getByText(/இனிய பொங்கல்/)).toBeTruthy();
+  });
+
+  it("shows Margazhi only at dawn", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 30, 6, 59));
+    render(<RightNow stations={stations} />);
+    expect(screen.getByRole("button", { name: "Margazhi" })).toBeTruthy();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.queryByRole("button", { name: "Margazhi" })).toBeNull();
+  });
+
+  it("links to the stations of a festival's religion, without suggesting them", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2027, 11, 25, 12, 0));
+    const catholic = makeStation({ name: "Tamil Catholic Radio" });
+    render(<RightNow stations={[...stations, catholic]} />);
+    expect(
+      screen.getByRole("link", { name: "Christian stations" }).getAttribute("href"),
+    ).toBe("/?q=christian#all-stations");
+    expect(screen.queryByText("Tamil Catholic Radio")).toBeNull();
   });
 
   it("is built on the server without guessing the time", () => {
