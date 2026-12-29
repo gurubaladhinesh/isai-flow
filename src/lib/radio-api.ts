@@ -53,7 +53,7 @@ export const SAVED_STATIONS: SavedStation[] = savedStations;
 
 const getListedStations = unstable_cache(
   () => findTamilStations(radioBrowserFetch),
-  ["tamil-stations-catalogue-v4"],
+  ["tamil-stations-catalogue-v5"],
   { revalidate: 3600 },
 );
 

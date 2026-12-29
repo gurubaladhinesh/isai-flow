@@ -24,7 +24,7 @@ Isai Flow is a single-page **Tamil internet radio** web app built with **Next.js
 ## Features
 
 - A home page that follows the listener's clock: bakthi at dawn, FM and news in the morning, film songs in the afternoon, hits in the evening and old melodies at night (`src/lib/day-parts.ts`), above an A–Z directory of every station.
-- The whole Tamil catalogue (~220 stations, found by language, tag and name) loads with the page: instant search, filters by genre and country, and a **Surprise me** button. The app never picks religious stations other than Hindu ones by itself (`canSuggest` in `src/lib/categories.ts`); they play when chosen from the list.
+- The whole Tamil catalogue (~210 stations, found by language, tag and name) loads with the page: instant search, filters by genre and country, and a **Surprise me** button. The app never picks religious stations other than Hindu ones by itself (`canSuggest` in `src/lib/categories.ts`); they play when chosen from the list.
 - Genre pages (film songs, FM, retro, devotional, Carnatic, news, comedy) and location pages, matched on station names as well as tags.
 - Persistent player with:
   - Play / pause, next / previous station, volume, and a heart to favorite the station that is playing. Until a station is chosen, play on the home page starts one of the six suggested at the top, and next / previous stay with those; after picking one from the A–Z list or a station page they stay in its genre
