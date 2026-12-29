@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Cast,
   Heart,
@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
+import { isIntroOn, isIntroOnServer, subscribeIntro } from "@/src/lib/intro";
 import { getStationUrl } from "@/src/lib/slug";
 import { formatDataPerHour, isInsecureOnly } from "@/src/lib/stream";
 import {
@@ -178,6 +179,11 @@ export function PlayerBar() {
   const favorited = currentStation
     ? isFavorite(currentStation.stationuuid)
     : false;
+  const introOn = useSyncExternalStore(
+    subscribeIntro,
+    isIntroOn,
+    isIntroOnServer,
+  );
   const live = Boolean(isPlaying && currentStation && !isBuffering);
 
   const skipButtonClass =
@@ -295,7 +301,11 @@ export function PlayerBar() {
             <button
               type="button"
               onClick={togglePlay}
-              className="relative flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:scale-105 hover:bg-[var(--accent-bright)]"
+              className={`relative flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:scale-105 hover:bg-[var(--accent-bright)] ${
+                introOn && !isPlaying
+                  ? "animate-intro-blink [--blink:var(--accent)]"
+                  : ""
+              }`}
               aria-label={playLabel}
               title={`${playLabel} (Space)`}
             >

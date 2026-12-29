@@ -9,19 +9,10 @@ import {
   subscribeInstall,
 } from "@/src/lib/install";
 import { trackEvent } from "@/src/lib/analytics";
-import { usePlayer } from "@/src/context/PlayerContext";
 
 const DISMISS_KEY = "isai-flow-install-dismissed";
 // After "Not now", wait this long before offering the banner again.
 const DISMISS_DAYS = 14;
-// How long after the page opens the banner appears, unless a station starts
-// playing sooner.
-const BANNER_DELAY_MS = 3000;
-// The banner hides itself after this long, and stays away for a day, so it
-// doesn't sit over the page on every visit.
-const BANNER_VISIBLE_MS = 8000;
-const SHOWN_KEY = "isai-flow-install-shown";
-const SHOWN_HOURS = 24;
 
 function useInstallState() {
   return useSyncExternalStore(
@@ -88,46 +79,26 @@ export function InstallAppButton({ className = "" }: { className?: string }) {
   return null;
 }
 
-function storedWithin(key: string, ms: number): boolean {
+function recentlyDismissed(): boolean {
   try {
-    const at = Number(window.localStorage.getItem(key));
-    return Number.isFinite(at) && Date.now() - at < ms;
+    const at = Number(window.localStorage.getItem(DISMISS_KEY));
+    return Number.isFinite(at) && Date.now() - at < DISMISS_DAYS * 86_400_000;
   } catch {
     return false;
   }
 }
 
-function remember(key: string) {
-  try {
-    window.localStorage.setItem(key, String(Date.now()));
-  } catch {
-    // Storage full or blocked: applies to this visit only.
-  }
-}
-
-function recentlyDismissed(): boolean {
-  return (
-    storedWithin(DISMISS_KEY, DISMISS_DAYS * 86_400_000) ||
-    storedWithin(SHOWN_KEY, SHOWN_HOURS * 3_600_000)
-  );
-}
-
 /**
- * A small banner above the player, shown a few seconds after the page opens
- * (or as soon as a station plays) and hidden again a few seconds later. Its Install button uses the site's own
- * install prompt, so Chrome installs the real app rather than a home-screen
- * shortcut with a Chrome badge.
+ * Phones only: a small Install button in the empty part of the page header,
+ * so it covers nothing and moves nothing when it appears. (Under 360px there
+ * is no room; the menu has the same button.) It uses the site's
+ * own install prompt, so Chrome installs the real app rather than a
+ * home-screen shortcut with a Chrome badge.
  */
-export function InstallBanner() {
+export function InstallHeaderPrompt() {
   const installState = useInstallState();
-  const { currentStation } = usePlayer();
   const [dismissed, setDismissed] = useState(true);
-  const [delayPassed, setDelayPassed] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDelayPassed(true), BANNER_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const [showIosSteps, setShowIosSteps] = useState(false);
 
   useEffect(() => {
     // localStorage is only readable after hydration.
@@ -135,62 +106,52 @@ export function InstallBanner() {
     setDismissed(recentlyDismissed());
   }, []);
 
-  const visible =
-    !dismissed &&
-    (delayPassed || currentStation !== null) &&
-    (installState === "prompt" || installState === "ios");
-
-  useEffect(() => {
-    if (!visible) return;
-    const timer = window.setTimeout(() => {
-      remember(SHOWN_KEY);
-      setDismissed(true);
-    }, BANNER_VISIBLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [visible]);
-
-  if (!visible) return null;
+  const ios = installState === "ios";
+  if (dismissed || (installState !== "prompt" && !ios)) return null;
 
   const dismiss = () => {
-    remember(DISMISS_KEY);
+    try {
+      window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
+    } catch {
+      // Storage full or blocked: applies to this visit only.
+    }
     setDismissed(true);
   };
 
   return (
-    <div
-      role="region"
-      aria-label="Install Isai Flow"
-      className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]/95 p-3 text-sm shadow-xl backdrop-blur sm:bottom-28"
-    >
-      <div className="min-w-0 flex-1">
-        <div className="font-medium text-[var(--text)]">Install Isai Flow</div>
-        <div className="text-xs text-[var(--muted)]">
-          {installState === "ios" ? (
-            <IosSteps />
-          ) : (
-            "One tap from your home screen, with lock-screen controls."
-          )}
-        </div>
-      </div>
-      {installState === "prompt" ? (
+    <>
+      <div
+        role="region"
+        aria-label="Install Isai Flow"
+        className="ml-auto mr-2 hidden h-9 items-center rounded-full border border-[var(--accent)]/30 bg-[var(--accent)]/10 text-[var(--accent-bright)] phone:flex max-[359px]:!hidden"
+      >
         <button
           type="button"
           onClick={() => {
-            void install("banner");
+            if (ios) setShowIosSteps((value) => !value);
+            else void install("banner");
           }}
-          className="shrink-0 rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-bright)]"
+          aria-expanded={ios ? showIosSteps : undefined}
+          className="flex h-full items-center gap-1.5 pl-3 pr-1 text-xs font-semibold"
         >
+          <Download className="h-3.5 w-3.5" aria-hidden />
           Install
         </button>
+        <button
+          type="button"
+          onClick={dismiss}
+          className="flex h-full w-8 items-center justify-center"
+          aria-label="Not now"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      {ios && showIosSteps ? (
+        // Below the header row, pushing the page down rather than covering it.
+        <p className="order-last mt-2 hidden w-full text-right text-xs text-[var(--muted)] phone:block">
+          <IosSteps />
+        </p>
       ) : null}
-      <button
-        type="button"
-        onClick={dismiss}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:bg-ink/5 hover:text-[var(--text)]"
-        aria-label="Not now"
-      >
-        <X className="h-4 w-4" />
-      </button>
-    </div>
+    </>
   );
 }

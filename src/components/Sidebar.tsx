@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { BookOpen, Clock, Heart, Info, Library } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { InstallAppButton } from "@/src/components/InstallApp";
+import { RecentStations } from "@/src/components/RecentStations";
 import { getStationUrl } from "@/src/lib/slug";
 import { smoothScrollIntoView } from "@/src/lib/scroll";
 import { getStationDisplayName, type Station } from "@/src/lib/station";
@@ -190,14 +191,7 @@ export function Sidebar() {
               Stations you play will appear here.
             </div>
           ) : (
-            recentStations.map((station) => (
-              <StationListItem
-                key={station.stationuuid}
-                station={station}
-                isActive={currentStation?.stationuuid === station.stationuuid}
-                onPlay={() => playStation(station, recentStations)}
-              />
-            ))
+            <RecentStations rowClassName="min-h-9 px-2.5 py-2 text-[12px] text-[var(--muted)] short:min-h-8" />
           )}
         </div>
       </div>

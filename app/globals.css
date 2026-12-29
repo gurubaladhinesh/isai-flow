@@ -160,6 +160,18 @@
     }
   }
 
+  /* Three blinks on the first page load; see src/lib/intro.ts. */
+  .animate-intro-blink {
+    animation: intro-blink 1s ease-in-out 3;
+  }
+
+  @keyframes intro-blink {
+    50% {
+      box-shadow: 0 0 0 5px
+        color-mix(in srgb, var(--blink, currentColor) 40%, transparent);
+    }
+  }
+
   /* Nested list scroll: contain overscroll + edge fade for discoverability */
   .scroll-fade-y {
     overflow-y: auto;

@@ -5,6 +5,7 @@ import { BookOpen, Clock, Heart, Info, Library, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { InstallAppButton } from "@/src/components/InstallApp";
+import { RecentStations } from "@/src/components/RecentStations";
 import { getStationDisplayName } from "@/src/lib/station";
 
 export function MobileNav() {
@@ -138,21 +139,10 @@ export function MobileNav() {
                   Play a station to build history.
                 </p>
               ) : (
-                recentStations.map((station) => (
-                  <button
-                    key={station.stationuuid}
-                    type="button"
-                    className="flex min-h-10 w-full items-center rounded-lg px-2 text-left text-sm text-[var(--text)] hover:bg-ink/5"
-                    onClick={() => {
-                      playStation(station, recentStations);
-                      setOpen(false);
-                    }}
-                  >
-                    <span className="line-clamp-1">
-                      {getStationDisplayName(station.name)}
-                    </span>
-                  </button>
-                ))
+                <RecentStations
+                  rowClassName="min-h-10 px-2 text-sm text-[var(--text)]"
+                  onPlay={() => setOpen(false)}
+                />
               )}
             </div>
           </div>

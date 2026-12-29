@@ -31,6 +31,12 @@ import {
   smoothScrollIntoView,
   smoothScrollTo,
 } from "@/src/lib/scroll";
+import {
+  isIntroOn,
+  isIntroOnServer,
+  startIntro,
+  subscribeIntro,
+} from "@/src/lib/intro";
 import { isLowDataStation, LOW_DATA_MAX_KBPS } from "@/src/lib/stream";
 import {
   isLowDataOn,
@@ -102,6 +108,13 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
     readNoLowDataState,
   );
   const lowData = isLowDataOn(lowDataState);
+
+  const introOn = useSyncExternalStore(
+    subscribeIntro,
+    isIntroOn,
+    isIntroOnServer,
+  );
+  useEffect(startIntro, []);
 
   useEffect(() => refreshStoredStations(stations), [stations]);
 
@@ -376,7 +389,9 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
         key={option.id}
         type="button"
         onClick={() => handleFilter(option.id)}
-        className={chipClass(active)}
+        className={`${chipClass(active)} ${
+          introOn && option.color ? "animate-intro-blink" : ""
+        }`}
         style={
           option.color
             ? active
@@ -464,7 +479,9 @@ export function StationsPageClient({ stations }: StationsPageClientProps) {
             type="button"
             onClick={handleSurprise}
             disabled={stations.length === 0}
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border border-[var(--warm)]/40 bg-[var(--warm-soft)] px-3.5 text-sm font-medium text-[var(--warm)] transition hover:bg-[var(--warm)]/25 disabled:opacity-40 sm:min-h-12 sm:px-4"
+            className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border border-[var(--warm)]/40 bg-[var(--warm-soft)] px-3.5 text-sm font-medium text-[var(--warm)] transition hover:bg-[var(--warm)]/25 disabled:opacity-40 sm:min-h-12 sm:px-4 ${
+              introOn ? "animate-intro-blink" : ""
+            }`}
             aria-label="Surprise me: play a random Tamil station"
             title="Play a random Tamil station (S)"
           >
