@@ -1,6 +1,5 @@
 "use client";
 
-import { Pause, Play } from "lucide-react";
 import { usePlayer } from "@/src/context/PlayerContext";
 import { getStationDisplayName } from "@/src/lib/station";
 
@@ -20,7 +19,6 @@ export function RecentStations({
     const isCurrent = currentStation?.stationuuid === station.stationuuid;
     const playing = isCurrent && isPlaying;
     const name = getStationDisplayName(station.name);
-    const Icon = playing ? Pause : Play;
     return (
       <button
         key={station.stationuuid}
@@ -34,14 +32,13 @@ export function RecentStations({
           onPlay?.();
         }}
         aria-label={`${playing ? "Pause" : "Play"} ${name}`}
-        className={`flex w-full items-center gap-2 rounded-lg text-left transition ${rowClassName} ${
+        className={`flex w-full items-center rounded-lg text-left transition ${rowClassName} ${
           isCurrent
             ? "bg-[var(--accent)]/15 text-[var(--accent-bright)]"
             : "hover:bg-ink/5 hover:text-[var(--text)]"
         }`}
       >
         <span className="min-w-0 flex-1 truncate">{name}</span>
-        <Icon className="h-3.5 w-3.5 shrink-0 fill-current" aria-hidden />
       </button>
     );
   });
