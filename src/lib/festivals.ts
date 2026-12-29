@@ -6,7 +6,10 @@ import type { Station } from "@/src/lib/station";
 export interface Festival {
   /** Also names it in the preview address and in Google Analytics. */
   id: string;
-  /** First and last day, as YYYY-MM-DD on the listener's calendar. */
+  /**
+   * First and last day on the listener's calendar: MM-DD for every year, or
+   * YYYY-MM-DD for one year, for festivals whose date moves.
+   */
   from: string;
   to: string;
   /** On its button, before the times of day. */
@@ -24,27 +27,37 @@ export interface Festival {
   shareText: string;
 }
 
-/** The dates of most festivals move each year, so every year has its own. */
+const RAHMAN: Festival = {
+  id: "rahman",
+  from: "01-06",
+  to: "01-06",
+  label: "Rahman",
+  title: "Happy birthday, A. R. Rahman",
+  subtitle: "Celebrate with his songs all day",
+  background: "#1d2a57",
+  foreground: "#f1f4ff",
+  art: "wave",
+  stations: ["ar-rahman-tamil-songs", "vanavilfm-arr-radio"],
+  genres: ["film"],
+  shareText: "It's A. R. Rahman's birthday! Listen to his Tamil songs on the radio, free:",
+};
+
 export const FESTIVALS: Festival[] = [
   {
-    id: "rahman-2027",
+    ...RAHMAN,
+    id: "rahman-60",
     from: "2027-01-06",
     to: "2027-01-06",
     label: "Rahman 60",
     title: "A. R. Rahman turns 60",
-    subtitle: "Celebrate with his songs all day",
-    background: "#1d2a57",
-    foreground: "#f1f4ff",
-    art: "wave",
-    stations: ["ar-rahman-tamil-songs", "vanavilfm-arr-radio"],
-    genres: ["film"],
     shareText: "A. R. Rahman turns 60 today! Listen to his Tamil songs on the radio, free:",
   },
+  RAHMAN,
   {
-    // Bhogi to Kaanum Pongal.
-    id: "pongal-2027",
-    from: "2027-01-14",
-    to: "2027-01-17",
+    // Bhogi to Kaanum Pongal; Thai Pongal is on the 14th or 15th.
+    id: "pongal",
+    from: "01-14",
+    to: "01-17",
     label: "Pongal",
     title: "இனிய பொங்கல் நல்வாழ்த்துக்கள்",
     subtitle: "Happy Pongal! Songs for the feast",
@@ -57,9 +70,15 @@ export const FESTIVALS: Festival[] = [
   },
 ];
 
-/** The festival on a day (YYYY-MM-DD), if there is one. */
+/** The festival on a day (YYYY-MM-DD), if there is one; the first listed wins. */
 export function getFestival(day: string): Festival | null {
-  return FESTIVALS.find(({ from, to }) => from <= day && day <= to) ?? null;
+  return (
+    FESTIVALS.find(({ from, to }) => {
+      // Without its year, for a festival that comes every year.
+      const date = day.slice(-from.length);
+      return from <= date && date <= to;
+    }) ?? null
+  );
 }
 
 export function getFestivalById(id: string): Festival | null {

@@ -178,7 +178,7 @@ describe("RightNow", () => {
   });
 
   it("can show a festival early, from the page's address", () => {
-    window.history.replaceState(null, "", "/?festival=pongal-2027");
+    window.history.replaceState(null, "", "/?festival=pongal");
     render(<RightNow stations={stations} />);
     window.history.replaceState(null, "", "/");
     expect(screen.getByText(/இனிய பொங்கல்/)).toBeTruthy();

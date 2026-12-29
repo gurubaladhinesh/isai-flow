@@ -9,17 +9,17 @@ import {
 } from "@/src/lib/festivals";
 import { makeStation } from "@/src/test/stations";
 
-const pongal = FESTIVALS.find((festival) => festival.id === "pongal-2027")!;
+const pongal = FESTIVALS.find((festival) => festival.id === "pongal")!;
 
 describe("FESTIVALS", () => {
-  it("has valid dates that don't overlap", () => {
-    const days = FESTIVALS.flatMap(({ from, to }) => [from, to]);
-    for (const day of days) expect(day).toMatch(/^\d{4}-\d\d-\d\d$/);
-    for (const { from, to } of FESTIVALS) expect(from <= to).toBe(true);
-    const ordered = [...FESTIVALS].sort((a, b) => (a.from < b.from ? -1 : 1));
-    ordered.slice(1).forEach((festival, index) => {
-      expect(festival.from > ordered[index].to).toBe(true);
-    });
+  it("has valid dates and different IDs", () => {
+    for (const { from, to } of FESTIVALS) {
+      expect(from).toMatch(/^(\d{4}-)?\d\d-\d\d$/);
+      expect(to).toHaveLength(from.length);
+      expect(from <= to).toBe(true);
+    }
+    const ids = FESTIVALS.map((festival) => festival.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("only uses stations and genres that exist", () => {
@@ -35,13 +35,17 @@ describe("FESTIVALS", () => {
 describe("getFestival", () => {
   it.each([
     ["2027-01-05", undefined],
-    ["2027-01-06", "rahman-2027"],
+    ["2027-01-06", "rahman-60"],
     ["2027-01-07", undefined],
     ["2027-01-13", undefined],
-    ["2027-01-14", "pongal-2027"],
-    ["2027-01-17", "pongal-2027"],
+    ["2027-01-14", "pongal"],
+    ["2027-01-17", "pongal"],
     ["2027-01-18", undefined],
-    ["2028-01-15", undefined],
+    ["2028-01-06", "rahman"],
+    ["2028-01-15", "pongal"],
+    ["2035-01-06", "rahman"],
+    ["2035-01-14", "pongal"],
+    ["2028-02-14", undefined],
   ])("on %s is %s", (day, id) => {
     expect(getFestival(day)?.id).toBe(id);
   });
@@ -72,6 +76,6 @@ describe("getFestivalShareUrl", () => {
     const text = new URL(getFestivalShareUrl(pongal)).searchParams.get("text");
     expect(text).toContain("இனிய பொங்கல்");
     expect(text).toContain("https://www.isaiflow.in/?utm_source=whatsapp");
-    expect(text).toContain("utm_campaign=pongal-2027");
+    expect(text).toContain("utm_campaign=pongal");
   });
 });

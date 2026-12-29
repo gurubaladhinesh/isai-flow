@@ -62,7 +62,7 @@ const readMinutes = () => {
 const readNoMinutes = () => null;
 /**
  * The ID of today's festival on the listener's calendar, or "". Adding
- * ?festival=pongal-2027 to the address shows one before its day.
+ * ?festival=pongal to the address shows one before its day.
  */
 const readFestivalId = () => {
   const preview = new URLSearchParams(window.location.search).get("festival");
