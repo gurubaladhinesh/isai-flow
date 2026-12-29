@@ -302,9 +302,7 @@ export function PlayerBar() {
               type="button"
               onClick={togglePlay}
               className={`relative flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:scale-105 hover:bg-[var(--accent-bright)] ${
-                introOn && !isPlaying
-                  ? "animate-intro-blink [--blink:var(--accent)]"
-                  : ""
+                introOn && !isPlaying ? "animate-intro-blink" : ""
               }`}
               aria-label={playLabel}
               title={`${playLabel} (Space)`}

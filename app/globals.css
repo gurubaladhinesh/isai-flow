@@ -160,7 +160,7 @@
     }
   }
 
-  /* Three blinks on the first page load; see src/lib/intro.ts. */
+  /* First page load, 3 seconds in all; see src/lib/intro.ts. */
   .animate-intro-blink {
     animation: intro-blink 1s ease-in-out 3;
   }
@@ -168,7 +168,34 @@
   @keyframes intro-blink {
     50% {
       box-shadow: 0 0 0 5px
-        color-mix(in srgb, var(--blink, currentColor) 40%, transparent);
+        color-mix(in srgb, var(--accent) 40%, transparent);
+    }
+  }
+
+  /* Each genre chip fills with its own colour, one after another. */
+  .animate-intro-fill {
+    animation: intro-fill 0.9s ease-in-out;
+    animation-delay: calc(var(--intro-index) * 0.35s);
+  }
+
+  @keyframes intro-fill {
+    35%,
+    60% {
+      background: var(--intro-color);
+      color: #fff;
+    }
+  }
+
+  .animate-intro-wiggle {
+    animation: intro-wiggle 0.75s ease-in-out 4;
+  }
+
+  @keyframes intro-wiggle {
+    25% {
+      transform: rotate(-16deg) scale(1.25);
+    }
+    75% {
+      transform: rotate(16deg) scale(1.25);
     }
   }
 

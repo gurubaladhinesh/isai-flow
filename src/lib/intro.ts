@@ -1,7 +1,8 @@
 // The first time the home page shows after a page load, the main ways to
-// start listening blink for a moment: play, Surprise me and the genres.
+// start listening move for a moment: the play button blinks, the Surprise me
+// icon wiggles and the genres light up in turn.
 
-/** Three blinks; keep in step with .animate-intro-blink in globals.css. */
+/** Keep in step with the .animate-intro-* styles in globals.css. */
 export const INTRO_MS = 3_000;
 
 let state: "waiting" | "on" | "over" = "waiting";
@@ -12,7 +13,7 @@ function setState(next: typeof state) {
   listeners.forEach((listener) => listener());
 }
 
-/** Starts the blinking. Does nothing after the first call. */
+/** Starts the highlights. Does nothing after the first call. */
 export function startIntro() {
   if (state !== "waiting") return;
   setState("on");
