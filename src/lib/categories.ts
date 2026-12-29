@@ -88,7 +88,7 @@ export const GENRES: Genre[] = [
     chip: "Carnatic",
     color: "#7a3f7d",
     tint: "#efdff0",
-    pattern: /carnatic|classical|instrumental|ragam|raaga|\braga\b|veena|nadaswaram|kutcheri/,
+    pattern: /carnatic|classical|instrumental|ragam|raagam|\braga\b|veena|nadaswaram|kutcheri/,
     description:
       "Carnatic, classical and instrumental Tamil music — ragas, kritis and soothing instrumentals.",
   },

@@ -11,6 +11,15 @@ import {
 export const ALL_TAMIL_STATIONS_LIMIT = 1000;
 
 /**
+ * Stations for Tamil listeners that the searches miss, since Radio Browser
+ * doesn't say they are Tamil.
+ */
+export const EXTRA_STATION_IDS = [
+  "9cea9ca8-d69e-41fc-9031-9ebc751dcdf9", // Raaga FM, Malaysia
+  "3bd6f9ec-b35c-498d-85fc-6368c811029f", // AIR Raagam, classical music
+];
+
+/**
  * Stations found by tag or name rather than language. Some popular Tamil
  * stations (Suryan FM, SLBC Tamil National Service) have no language set;
  * a "tamil" tag alone is not enough when the station says it broadcasts
@@ -48,9 +57,19 @@ export async function findTamilStations(
     return (await response.json()) as RawStation[];
   }
 
+  async function getExtraStations() {
+    const ids = EXTRA_STATION_IDS.join(",");
+    const response = await request(`/json/stations/byuuid?uuids=${ids}`);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch stations: ${response.status}`);
+    }
+    return (await response.json()) as RawStation[];
+  }
+
   const byLanguage = await search({ language: "tamil" });
-  // The extra searches only add stations: if one fails, keep the rest.
-  const extras = await Promise.allSettled([
+  // The extra requests only add stations: if one fails, keep the rest.
+  const [byId, ...extras] = await Promise.allSettled([
+    getExtraStations(),
     search({ tag: "tamil" }),
     search({ name: "tamil" }),
     search({ name: "தமிழ்" }),
@@ -67,6 +86,7 @@ export async function findTamilStations(
     }
   };
   byLanguage.map(toStation).forEach(add);
+  if (byId.status === "fulfilled") byId.value.map(toStation).forEach(add);
   for (const result of extras) {
     if (result.status !== "fulfilled") continue;
     result.value.map(toStation).filter(isLikelyTamil).forEach(add);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getGenreQueue } from "@/src/lib/categories";
+import { getGenreQueue, getPrimaryGenre } from "@/src/lib/categories";
 import { makeStation } from "@/src/test/stations";
 
 describe("getGenreQueue", () => {
@@ -22,5 +22,13 @@ describe("getGenreQueue", () => {
   it("is null without a genre, or with nothing to move on to", () => {
     expect(getGenreQueue(plain, [plain, bakthi])).toBeNull();
     expect(getGenreQueue(retro, [retro, bakthi])).toBeNull();
+  });
+});
+
+describe("getPrimaryGenre", () => {
+  it("takes AIR Raagam for Carnatic, but not Raaga FM", () => {
+    const genreOf = (name: string) => getPrimaryGenre(makeStation({ name }))?.slug;
+    expect(genreOf("AIR Raagam")).toBe("carnatic");
+    expect(genreOf("Raaga FM")).toBe("fm");
   });
 });

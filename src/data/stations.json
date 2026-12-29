@@ -134,6 +134,17 @@
     "state": "Tamil Nādu"
   },
   {
+    "slug": "air-raagam",
+    "name": "AIR Raagam",
+    "ids": [
+      "3bd6f9ec-b35c-498d-85fc-6368c811029f",
+      "97a382d9-79fa-4c1a-aa8c-e426a8c94b8a"
+    ],
+    "stream": "https://airhlspush.pc.cdn.bitgravity.com/httppush/hlspbaudioragam/hlspbaudioragam64kbps.m3u8",
+    "country": "India",
+    "state": ""
+  },
+  {
     "slug": "air-tirunelveli-fm",
     "name": "AIR Tirunelveli FM",
     "ids": [
@@ -1261,6 +1272,17 @@
     ],
     "stream": "https://stream.punnagaivaanoli.com/live/",
     "country": "Sri Lanka",
+    "state": ""
+  },
+  {
+    "slug": "raaga-fm",
+    "name": "Raaga FM",
+    "ids": [
+      "9cea9ca8-d69e-41fc-9031-9ebc751dcdf9",
+      "4c22fe8b-a1a4-4020-915f-ff4009814990"
+    ],
+    "stream": "https://n06.rcs.revma.com/1ut6qwtbv4uvv",
+    "country": "Malaysia",
     "state": ""
   },
   {
