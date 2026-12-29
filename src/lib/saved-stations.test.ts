@@ -38,6 +38,18 @@ describe("src/data/stations.json", () => {
       expect(line.stream).toMatch(/^https?:\/\//);
     }
   });
+
+  it("has no two lines for the same stream", () => {
+    // Without the protocol, playlist name or extension, which can differ.
+    const streams = data.map((line) =>
+      line.stream
+        .replace(/^https?:\/\//, "")
+        .replace(/\/\w+\.m3u8$/, "")
+        .replace(/(zeno\.fm\/\w+)\.aac$/, "$1"),
+    );
+    const repeats = streams.filter((s, index) => streams.indexOf(s) !== index);
+    expect(repeats).toEqual([]);
+  });
 });
 
 describe("applySavedStations", () => {

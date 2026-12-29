@@ -113,11 +113,15 @@
     "slug": "air-madurai-fm",
     "name": "AIR Madurai FM",
     "ids": [
-      "438f7cd3-898c-4ba4-837d-3a8ab6808ebf"
+      "438f7cd3-898c-4ba4-837d-3a8ab6808ebf",
+      "80c77791-c1d7-4444-8f5d-49c3594b6d9f"
     ],
     "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio126/chunklist.m3u8",
     "country": "India",
-    "state": "Tamil Nādu"
+    "state": "Tamil Nādu",
+    "oldSlugs": [
+      "maduraifm"
+    ]
   },
   {
     "slug": "air-nagercoil",
@@ -131,33 +135,31 @@
   },
   {
     "slug": "air-tirunelveli-fm",
-    "name": "AIT Tirunelveli FM",
+    "name": "AIR Tirunelveli FM",
     "ids": [
-      "31221b31-a650-4b0c-93b6-8c36179ae34a"
+      "31221b31-a650-4b0c-93b6-8c36179ae34a",
+      "008ac84d-3bb0-4303-912f-af7b80847008"
     ],
     "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio062/chunklist.m3u8",
     "country": "India",
-    "state": "Tamil Nādu"
+    "state": "Tamil Nādu",
+    "oldSlugs": [
+      "fm-rainbow-tirunelveli"
+    ]
   },
   {
     "slug": "air-tuticorin",
     "name": "AIR Tuticorin",
     "ids": [
-      "569d7df1-6948-4074-99cd-b0ebcea9265d"
+      "569d7df1-6948-4074-99cd-b0ebcea9265d",
+      "e46c2240-bc26-4ff4-bd24-7cd0072318b2"
     ],
     "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio025/masterlist.m3u8",
     "country": "India",
-    "state": ""
-  },
-  {
-    "slug": "airtamil",
-    "name": "airtamil",
-    "ids": [
-      "e46c2240-bc26-4ff4-bd24-7cd0072318b2"
-    ],
-    "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio025/playlist.m3u8",
-    "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "airtamil"
+    ]
   },
   {
     "slug": "ajithfm",
@@ -251,7 +253,7 @@
   },
   {
     "slug": "akkini-fm",
-    "name": "Akkini FI",
+    "name": "Akkini FM",
     "ids": [
       "1f1699ec-7628-430d-904a-49ce65042519"
     ],
@@ -276,7 +278,7 @@
       "1d610291-ff03-4a51-bef4-c11610ea870f"
     ],
     "stream": "https://cp11.serverse.com/proxy/hgsmgluv?mp=/stream",
-    "country": "India",
+    "country": "The United States Of America",
     "state": ""
   },
   {
@@ -434,21 +436,15 @@
     "slug": "british-tamil-radio",
     "name": "British Tamil Radio",
     "ids": [
-      "1e64ded1-bc95-479c-8f67-e98ad15010ad"
+      "1e64ded1-bc95-479c-8f67-e98ad15010ad",
+      "5d3a0cc6-8537-43b4-8cca-e2f5e8c893f0"
     ],
     "stream": "https://hello.citrus3.com:8188/stream",
     "country": "The United Kingdom Of Great Britain And Northern Ireland",
-    "state": ""
-  },
-  {
-    "slug": "britishindiantamilradio",
-    "name": "britishindiantamilradio",
-    "ids": [
-      "5d3a0cc6-8537-43b4-8cca-e2f5e8c893f0"
-    ],
-    "stream": "https://hello.citrus3.com:2020/stream/britishindiantamilradio",
-    "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "britishindiantamilradio"
+    ]
   },
   {
     "slug": "cheemaifm",
@@ -558,7 +554,7 @@
       "8e4e1913-4ff2-46a7-a907-d04933367b3e"
     ],
     "stream": "https://centova.radioservers.biz/proxy/eastfmc1/stream",
-    "country": "India",
+    "country": "Canada",
     "state": ""
   },
   {
@@ -578,7 +574,7 @@
       "f14e1d58-bafd-4a88-a3a0-b326b39372b3"
     ],
     "stream": "https://streams.radio.co/s937ac5492/listen",
-    "country": "India",
+    "country": "Canada",
     "state": ""
   },
   {
@@ -603,16 +599,6 @@
     "state": ""
   },
   {
-    "slug": "fm-rainbow-tirunelveli",
-    "name": "fm-rainbow-tirunelveli",
-    "ids": [
-      "008ac84d-3bb0-4303-912f-af7b80847008"
-    ],
-    "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio062/playlist.m3u8",
-    "country": "India",
-    "state": ""
-  },
-  {
     "slug": "friends-tamil-chat-fm",
     "name": "Friends Tamil Chat FM",
     "ids": [
@@ -630,11 +616,15 @@
     "slug": "friendstamilfm",
     "name": "friendstamilfm",
     "ids": [
-      "30955af2-4f23-4bb2-aae4-c3f62f49facd"
+      "30955af2-4f23-4bb2-aae4-c3f62f49facd",
+      "d0d0c9aa-d9e6-42e5-98b4-888905906f75"
     ],
     "stream": "https://usa15.fastcast4u.com/proxy/tammus00?mp=/;",
     "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "numtamilradio"
+    ]
   },
   {
     "slug": "geethavani-fm",
@@ -653,7 +643,7 @@
       "fbdfb5df-af05-4162-9e9b-8efdc4474ea5"
     ],
     "stream": "https://gtr-unicast2u.radioca.st/stream",
-    "country": "India",
+    "country": "Germany",
     "state": ""
   },
   {
@@ -711,21 +701,15 @@
     "name": "IBC Tamil Radio",
     "ids": [
       "5e269ffe-6095-4e1d-a1ed-5f437fb78d31",
-      "3428b636-ac1a-40b8-b56c-9b305f67c9a4"
+      "3428b636-ac1a-40b8-b56c-9b305f67c9a4",
+      "85721525-55c4-4729-bad9-a13b1fab8f09"
     ],
     "stream": "https://gra15-eu-icy.clrd.net/32dced12",
     "country": "The United Kingdom Of Great Britain And Northern Ireland",
-    "state": ""
-  },
-  {
-    "slug": "ibctamil",
-    "name": "ibctamil",
-    "ids": [
-      "85721525-55c4-4729-bad9-a13b1fab8f09"
-    ],
-    "stream": "https://rbx2.hnux.com/http://10454.cloudrad.io:6176/;stream.mp3",
-    "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "ibctamil"
+    ]
   },
   {
     "slug": "ilctamil",
@@ -734,7 +718,7 @@
       "7a776229-c3b5-4b29-a15d-45dbedbffe44"
     ],
     "stream": "https://stream.zeno.fm/vewxk5336qzuv",
-    "country": "India",
+    "country": "The United Kingdom Of Great Britain And Northern Ireland",
     "state": ""
   },
   {
@@ -905,21 +889,15 @@
     "slug": "ks-chitra",
     "name": "KS CHITRA",
     "ids": [
+      "c6557b20-9ec9-4b04-8231-67059ca38c19",
       "0dfae06a-5e7b-438a-a509-aaacd94bc6b2"
-    ],
-    "stream": "https://stream-46.zeno.fm/aad4e51qz7zuv?zs=KFvl1-YuQkuqY2m7VeO4hQ",
-    "country": "India",
-    "state": ""
-  },
-  {
-    "slug": "ks-chitra-radio",
-    "name": "ks-chitra-radio",
-    "ids": [
-      "c6557b20-9ec9-4b04-8231-67059ca38c19"
     ],
     "stream": "https://stream.zeno.fm/aad4e51qz7zuv",
     "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "ks-chitra-radio"
+    ]
   },
   {
     "slug": "kummalamradio",
@@ -996,16 +974,6 @@
     "state": "Tamil Nādu"
   },
   {
-    "slug": "maduraifm",
-    "name": "maduraifm",
-    "ids": [
-      "80c77791-c1d7-4444-8f5d-49c3594b6d9f"
-    ],
-    "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio126/playlist.m3u8",
-    "country": "India",
-    "state": ""
-  },
-  {
     "slug": "magizhchifm",
     "name": "magizhchifm",
     "ids": [
@@ -1042,7 +1010,7 @@
       "bd26b98e-213b-454d-86f4-ae650905d402"
     ],
     "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/MINNAL_FMAAC.aac",
-    "country": "India",
+    "country": "Malaysia",
     "state": ""
   },
   {
@@ -1102,16 +1070,6 @@
       "ed291b34-31c1-44fc-a47a-7112a8bb3ce4"
     ],
     "stream": "https://stream.zeno.fm/phv06yfkwzzuv",
-    "country": "India",
-    "state": ""
-  },
-  {
-    "slug": "muthamil-fm",
-    "name": "muthamil-fm-88-9-hd3",
-    "ids": [
-      "97425f5a-9c9d-4a18-92f9-00cb517b8e5b"
-    ],
-    "stream": "https://ec4.yesstreaming.net:1990/stream",
     "country": "India",
     "state": ""
   },
@@ -1182,48 +1140,24 @@
       "51c22bbb-24c8-450a-9d1a-4e612cb58410"
     ],
     "stream": "https://njsunrise.out.airtime.pro/njsunrise_a",
-    "country": "India",
-    "state": ""
-  },
-  {
-    "slug": "numtamilradio",
-    "name": "numtamilradio",
-    "ids": [
-      "d0d0c9aa-d9e6-42e5-98b4-888905906f75"
-    ],
-    "stream": "https://usa15.fastcast4u.com/proxy/tammus00?mp=/;",
-    "country": "India",
+    "country": "The United States Of America",
     "state": ""
   },
   {
     "slug": "oli-968",
     "name": "OLI 968",
     "ids": [
-      "ca8099de-1d34-424b-8a52-a1ee99ae6f4e"
+      "ca8099de-1d34-424b-8a52-a1ee99ae6f4e",
+      "19fb2bc2-0b7f-11e9-a80b-52543be04c81",
+      "90caaf12-6c95-477e-8f70-27c266133b98"
     ],
     "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/OLI968FM_PREM.aac",
     "country": "Singapore",
-    "state": ""
-  },
-  {
-    "slug": "oli-968-radio",
-    "name": "Oli 968 Radio",
-    "ids": [
-      "19fb2bc2-0b7f-11e9-a80b-52543be04c81"
-    ],
-    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/OLI968FMAAC.aac",
-    "country": "Singapore",
-    "state": ""
-  },
-  {
-    "slug": "oli-fm",
-    "name": "oli-fm",
-    "ids": [
-      "90caaf12-6c95-477e-8f70-27c266133b98"
-    ],
-    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/OLI968FMAAC.aac",
-    "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "oli-968-radio",
+      "oli-fm"
+    ]
   },
   {
     "slug": "om-radio-singapore",
@@ -1232,7 +1166,7 @@
       "27cb8fd9-9763-4e0b-973a-6e9a0d93d471"
     ],
     "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/OMRADIO_S01AAC_SC",
-    "country": "India",
+    "country": "Singapore",
     "state": ""
   },
   {
@@ -1267,23 +1201,17 @@
   },
   {
     "slug": "plenty-valley-fm",
-    "name": "Plenty Valley FM - Mill Park, Melbourne - 88.6 FM (MP3)",
+    "name": "Plenty Valley FM 88.6 Melbourne",
     "ids": [
-      "68ee9815-a0c9-446f-834c-f91ae8572b23"
+      "68ee9815-a0c9-446f-834c-f91ae8572b23",
+      "acbca8c2-7436-4f66-b93e-a4153d29a237"
     ],
     "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/3PVR.mp3",
     "country": "Australia",
-    "state": "Victoria"
-  },
-  {
-    "slug": "plenty-valley-fm-aac",
-    "name": "Plenty Valley FM - Mill Park, Melbourne - 88.6 FM (AAC+)",
-    "ids": [
-      "acbca8c2-7436-4f66-b93e-a4153d29a237"
-    ],
-    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/3PVRAAC.aac",
-    "country": "Australia",
-    "state": "Victoria"
+    "state": "Victoria",
+    "oldSlugs": [
+      "plenty-valley-fm-aac"
+    ]
   },
   {
     "slug": "pollachifm",
@@ -1524,21 +1452,15 @@
     "slug": "sooriyan-fm-sri-lanka",
     "name": "Sooriyan Fm Sri Lanka",
     "ids": [
+      "88a37ee8-b59c-4647-9e9c-318942894cb5",
       "0e309df5-eebb-4fed-a5eb-61d0ac70012c"
     ],
-    "stream": "https://radio.lotustechnologieslk.net:8006/",
-    "country": "Sri Lanka",
-    "state": "Colombo"
-  },
-  {
-    "slug": "sooriyanfm",
-    "name": "sooriyanfm",
-    "ids": [
-      "88a37ee8-b59c-4647-9e9c-318942894cb5"
-    ],
     "stream": "https://radio.lotustechnologieslk.net:8006/;stream.mp3",
-    "country": "India",
-    "state": ""
+    "country": "Sri Lanka",
+    "state": "Colombo",
+    "oldSlugs": [
+      "sooriyanfm"
+    ]
   },
   {
     "slug": "soundbox-hashnix",
@@ -1617,7 +1539,7 @@
       "d5d79959-7da5-4943-9af7-5ddca45c1c0b"
     ],
     "stream": "https://usa19.fastcast4u.com/swiss",
-    "country": "India",
+    "country": "Switzerland",
     "state": ""
   },
   {
@@ -1761,34 +1683,32 @@
     "state": ""
   },
   {
-    "slug": "tamil-latest-hits",
-    "name": "tamil-2021-latest-hits",
-    "ids": [
-      "ebf40705-f68b-491c-9722-8182a4297385"
-    ],
-    "stream": "https://stream.zeno.fm/dkxftg6k7tzuv.aac",
-    "country": "India",
-    "state": ""
-  },
-  {
     "slug": "tamil-latest-hits-radio",
     "name": "tamil-latest-hits-radio",
     "ids": [
-      "02a12b70-fe99-4280-a813-3d7c567ec450"
+      "02a12b70-fe99-4280-a813-3d7c567ec450",
+      "ebf40705-f68b-491c-9722-8182a4297385"
     ],
     "stream": "https://stream.zeno.fm/dkxftg6k7tzuv",
     "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "tamil-latest-hits"
+    ]
   },
   {
     "slug": "tamil-olli",
     "name": "Tamil Olli",
     "ids": [
-      "d6a3b997-8564-48e0-9241-046eef6b5107"
+      "d6a3b997-8564-48e0-9241-046eef6b5107",
+      "2cfd4b6c-db65-464a-8a35-66422e0da67d"
     ],
     "stream": "https://radio3.pro-fhi.net:19035/stream.mp3",
     "country": "France",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "trt-tamil-oli"
+    ]
   },
   {
     "slug": "tamil-panpalai",
@@ -1807,7 +1727,7 @@
       "362476cb-0152-46ed-9566-8e73451f0ebb"
     ],
     "stream": "https://tamilpanpalai.radioca.st/afr",
-    "country": "The Democratic Republic Of The Congo",
+    "country": "India",
     "state": ""
   },
   {
@@ -1817,7 +1737,7 @@
       "d586147d-2967-49f5-9bfc-7177acd7c30b"
     ],
     "stream": "https://tamilpanpalai.radioca.st/stream",
-    "country": "New Zealand",
+    "country": "India",
     "state": ""
   },
   {
@@ -1857,7 +1777,7 @@
       "1fc40ea8-d30f-467f-bdcb-7658650342fb"
     ],
     "stream": "https://servidor18-4.brlogic.com:7740/live",
-    "country": "India",
+    "country": "Germany",
     "state": ""
   },
   {
@@ -1914,11 +1834,15 @@
     "slug": "thaalam-fm-toronto",
     "name": "CIRV-HD3 88.9 \"Thaalam FM\"(Tamil Stream) Toronto, ON",
     "ids": [
-      "815d6dcd-f50d-4b8e-8458-986aa077fdd7"
+      "815d6dcd-f50d-4b8e-8458-986aa077fdd7",
+      "97425f5a-9c9d-4a18-92f9-00cb517b8e5b"
     ],
     "stream": "https://ec4.yesstreaming.net:1990/stream",
     "country": "Canada",
-    "state": "Ontario"
+    "state": "Ontario",
+    "oldSlugs": [
+      "muthamil-fm"
+    ]
   },
   {
     "slug": "thambi-fm",
@@ -2081,23 +2005,13 @@
     "state": ""
   },
   {
-    "slug": "trt-tamil-oli",
-    "name": "trt-tamil-oli",
-    "ids": [
-      "2cfd4b6c-db65-464a-8a35-66422e0da67d"
-    ],
-    "stream": "https://radio13.pro-fhi.net:19236/stream.mp3",
-    "country": "India",
-    "state": ""
-  },
-  {
     "slug": "ttrfm",
     "name": "ttrfm",
     "ids": [
       "f6acc9fb-18fb-41aa-8656-7bde70cb7837"
     ],
     "stream": "https://radio.massstream.net/8010/stream",
-    "country": "India",
+    "country": "Canada",
     "state": ""
   },
   {
@@ -2181,18 +2095,22 @@
       "f9ac3829-2c23-4c77-a082-826e67c70329"
     ],
     "stream": "https://s7.yesstreaming.net:8038/stream",
-    "country": "India",
+    "country": "France",
     "state": ""
   },
   {
     "slug": "vanavilfm-hits",
     "name": "Vanavilfm - we play the hits",
     "ids": [
-      "69c7b853-0444-4d73-8ba4-57d70927bd57"
+      "69c7b853-0444-4d73-8ba4-57d70927bd57",
+      "b7186b6f-be98-4ae1-a0e2-23d7ca56e9d8"
     ],
     "stream": "https://s7.yesstreaming.net:9000/stream",
-    "country": "India",
-    "state": ""
+    "country": "France",
+    "state": "",
+    "oldSlugs": [
+      "vanavilfm-tamil"
+    ]
   },
   {
     "slug": "vanavilfm-radio-maestro",
@@ -2201,16 +2119,6 @@
       "b0170687-c7ff-4fba-a7fb-8a1cf17c71dd"
     ],
     "stream": "https://s7.yesstreaming.net:8092/stream",
-    "country": "India",
-    "state": ""
-  },
-  {
-    "slug": "vanavilfm-tamil",
-    "name": "vanavilFM Tamil",
-    "ids": [
-      "b7186b6f-be98-4ae1-a0e2-23d7ca56e9d8"
-    ],
-    "stream": "https://s7.yesstreaming.net:9000/stream",
     "country": "France",
     "state": ""
   },
@@ -2248,21 +2156,15 @@
     "slug": "vividh-bharati-chennai",
     "name": "vividh-bharati-chennai",
     "ids": [
-      "0161eb43-78f1-4cbb-927c-56d05a6ffa06"
+      "0161eb43-78f1-4cbb-927c-56d05a6ffa06",
+      "800ebe45-0d3f-4f06-a4a7-63b4450ee460"
     ],
     "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio024/chunklist.m3u8",
     "country": "India",
-    "state": ""
-  },
-  {
-    "slug": "vividhbharathitamil",
-    "name": "vividhbharathitamil",
-    "ids": [
-      "800ebe45-0d3f-4f06-a4a7-63b4450ee460"
-    ],
-    "stream": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio024/playlist.m3u8",
-    "country": "India",
-    "state": ""
+    "state": "",
+    "oldSlugs": [
+      "vividhbharathitamil"
+    ]
   },
   {
     "slug": "vsvp-tech-fm",
