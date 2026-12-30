@@ -80,6 +80,7 @@ describe("getFestival", () => {
     ["2027-03-26", "good-friday"],
     ["2027-03-28", "easter"],
     ["2027-04-14", "tamil-new-year"],
+    ["2027-04-15", "rama-navami"],
     ["2027-05-01", "may-day"],
     ["2027-05-09", "mothers-day"],
     ["2027-05-17", "bakrid"],
