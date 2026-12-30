@@ -113,6 +113,12 @@ export async function Footer() {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-xs">
         <p>© {new Date().getFullYear()} {SITE_NAME}. Free Tamil radio streaming.</p>
+        <Link
+          href="/privacy"
+          className="transition hover:text-[var(--accent-bright)]"
+        >
+          Privacy
+        </Link>
       </div>
     </footer>
   );

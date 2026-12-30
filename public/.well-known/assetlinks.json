@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.isaiflow.app",
+      "sha256_cert_fingerprints": [
+        "47:68:DB:AB:09:D1:9E:FA:E1:69:E1:96:D5:8A:38:40:76:9E:76:AB:98:50:72:27:6C:DD:0B:DD:98:90:64:11"
+      ]
+    }
+  }
+]

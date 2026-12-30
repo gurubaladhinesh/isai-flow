@@ -56,6 +56,10 @@ Then open `http://localhost:3000` in your browser.
 
 Optional settings are listed in `.env.example` (Google Analytics and Search Console).
 
+## Android app
+
+The Google Play app is a small wrapper around the live site. See [`android/README.md`](android/README.md).
+
 ## Tests
 
 ```bash

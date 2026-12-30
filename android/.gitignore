@@ -1,0 +1,8 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+# Signing keys never belong in git.
+*.jks
+*.keystore
+keystore.properties

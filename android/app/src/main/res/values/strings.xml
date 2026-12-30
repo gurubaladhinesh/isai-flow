@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Isai Flow</string>
+    <string name="site_url" translatable="false">https://www.isaiflow.in/</string>
+    <string name="site_host" translatable="false">www.isaiflow.in</string>
+    <string name="file_provider" translatable="false">in.isaiflow.app.fileprovider</string>
+    <string name="asset_statements" translatable="false">
+        [{
+            \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+            \"target\": {
+                \"namespace\": \"web\",
+                \"site\": \"https://www.isaiflow.in\"
+            }
+        }]
+    </string>
+</resources>
